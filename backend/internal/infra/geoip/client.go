@@ -66,6 +66,8 @@ func New(cfg config.Config) *Client {
 		switch provider {
 		case "ipinfo":
 			baseURL = "https://ipinfo.io"
+		case "internetdata":
+			baseURL = "https://api.internetdata.io"
 		default:
 			baseURL = "https://ipwho.is"
 		}
@@ -106,6 +108,8 @@ func (c *Client) Lookup(ctx context.Context, rawIP string) (requestmeta.SessionA
 		return c.mmdb.Lookup(ctx, ip)
 	case "ipinfo":
 		return c.lookupIPInfo(ctx, ip)
+	case "internetdata":
+		return c.lookupInternetData(ctx, ip)
 	default:
 		return c.lookupIPWhois(ctx, ip)
 	}
@@ -244,6 +248,67 @@ func (c *Client) lookupIPInfo(ctx context.Context, ip string) (requestmeta.Sessi
 		RegionName:   payload.Region,
 		CityName:     payload.City,
 		TimezoneName: payload.Timezone,
+		IPLatitude:   lat,
+		IPLongitude:  lon,
+	}.Normalize(), nil
+}
+
+type internetDataResponse struct {
+	Error    string `json:"error"`
+	IsBogon  bool   `json:"is_bogon"`
+	Location struct {
+		Country   string   `json:"country"`
+		Timezone  string   `json:"timezone"`
+		Region    string   `json:"region"`
+		City      string   `json:"city"`
+		Latitude  *float64 `json:"latitude"`
+		Longitude *float64 `json:"longitude"`
+	} `json:"location"`
+}
+
+// lookupInternetData 查询 InternetData。无 Token 也可使用；region、city 与坐标仅在响应携带时填充。
+func (c *Client) lookupInternetData(ctx context.Context, ip string) (requestmeta.SessionAuditContext, error) {
+	endpoint := c.baseURL + "/" + url.PathEscape(ip)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return requestmeta.SessionAuditContext{}, err
+	}
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return requestmeta.SessionAuditContext{}, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return requestmeta.SessionAuditContext{}, fmt.Errorf("geo lookup failed: %s", resp.Status)
+	}
+
+	var payload internetDataResponse
+	if err = json.NewDecoder(resp.Body).Decode(&payload); err != nil {
+		return requestmeta.SessionAuditContext{}, err
+	}
+	if payload.Error != "" {
+		return requestmeta.SessionAuditContext{}, errors.New(payload.Error)
+	}
+	if payload.IsBogon {
+		return requestmeta.SessionAuditContext{}, errLookupSkipped
+	}
+
+	lat, lon := payload.Location.Latitude, payload.Location.Longitude
+	if lat == nil || lon == nil || (*lat == 0 && *lon == 0) {
+		lat, lon = nil, nil
+	}
+	return requestmeta.SessionAuditContext{
+		GeoSource:    "geoip_api",
+		GeoAccuracy:  "ip",
+		CountryCode:  payload.Location.Country,
+		RegionName:   payload.Location.Region,
+		CityName:     payload.Location.City,
+		TimezoneName: payload.Location.Timezone,
 		IPLatitude:   lat,
 		IPLongitude:  lon,
 	}.Normalize(), nil
