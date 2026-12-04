@@ -475,9 +475,9 @@ docker compose logs app
 | S3 存储 | `STORAGE_S3_ACCESS_KEY_ID` | S3 Access Key ID。 |
 | S3 存储 | `STORAGE_S3_SECRET_ACCESS_KEY` | S3 Secret Access Key。 |
 | S3 存储 | `STORAGE_S3_FORCE_PATH_STYLE` | 是否使用 path-style 访问。 |
-| GeoIP | `GEOIP_PROVIDER` | `none`、`ipwhois`、`ipinfo` 或 `mmdb`。 |
-| GeoIP | `GEOIP_BASE_URL` | GeoIP HTTP 服务地址，默认 `https://ipwho.is`。 |
-| GeoIP | `GEOIP_TOKEN` | GeoIP 服务 Token。 |
+| GeoIP | `GEOIP_PROVIDER` | `none`、`ipwhois`、`ipinfo`、`internetdata` 或 `mmdb`。 |
+| GeoIP | `GEOIP_BASE_URL` | GeoIP HTTP 服务地址，默认值随 provider 变化（`ipwhois` 为 `https://ipwho.is`）。 |
+| GeoIP | `GEOIP_TOKEN` | GeoIP 服务 Token。`internetdata` 下为可选的 API Key（在 [app.internetdata.io](https://app.internetdata.io) 获取），以 `Authorization: Bearer` 发送；参见其[服务条款](https://internetdata.io/terms)与[隐私政策](https://internetdata.io/privacy)。 |
 | GeoIP | `GEOIP_TIMEOUT_MS` | GeoIP 请求超时。 |
 | GeoIP | `GEOIP_DATABASE_URL` | MMDB 下载地址。 |
 | GeoIP | `GEOIP_DATABASE_PATH` | MMDB 本地路径。 |

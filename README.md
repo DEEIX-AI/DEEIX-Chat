@@ -482,9 +482,9 @@ Static configuration environment variables:
 | S3 storage | `STORAGE_S3_ACCESS_KEY_ID` | S3 Access Key ID. |
 | S3 storage | `STORAGE_S3_SECRET_ACCESS_KEY` | S3 Secret Access Key. |
 | S3 storage | `STORAGE_S3_FORCE_PATH_STYLE` | Whether to use path-style access. |
-| GeoIP | `GEOIP_PROVIDER` | `none`, `ipwhois`, `ipinfo`, or `mmdb`. |
-| GeoIP | `GEOIP_BASE_URL` | GeoIP HTTP service URL, default `https://ipwho.is`. |
-| GeoIP | `GEOIP_TOKEN` | GeoIP service token. |
+| GeoIP | `GEOIP_PROVIDER` | `none`, `ipwhois`, `ipinfo`, `internetdata`, or `mmdb`. |
+| GeoIP | `GEOIP_BASE_URL` | GeoIP HTTP service URL, default per provider (`https://ipwho.is` for `ipwhois`). |
+| GeoIP | `GEOIP_TOKEN` | GeoIP service token. For `internetdata` it is an optional API key from [app.internetdata.io](https://app.internetdata.io), sent as `Authorization: Bearer`; see its [terms](https://internetdata.io/terms) and [privacy policy](https://internetdata.io/privacy). |
 | GeoIP | `GEOIP_TIMEOUT_MS` | GeoIP request timeout. |
 | GeoIP | `GEOIP_DATABASE_URL` | MMDB download URL. |
 | GeoIP | `GEOIP_DATABASE_PATH` | Local MMDB path. |

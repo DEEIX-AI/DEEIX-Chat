@@ -687,7 +687,7 @@ func Load() Config {
 		AdminUsername:                defaultAdminUsername,
 		AdminDisplayName:             defaultAdminDisplayName,
 		GeoIPProvider:                envOr("GEOIP_PROVIDER", yc.GeoIP.Provider, "ipwhois"),
-		GeoIPBaseURL:                 envOr("GEOIP_BASE_URL", yc.GeoIP.BaseURL, "https://ipwho.is"),
+		GeoIPBaseURL:                 envOr("GEOIP_BASE_URL", yc.GeoIP.BaseURL, ""),
 		GeoIPToken:                   envOr("GEOIP_TOKEN", yc.GeoIP.Token, ""),
 		GeoIPTimeoutMS:               envOrInt("GEOIP_TIMEOUT_MS", yc.GeoIP.TimeoutMS, 2500),
 		GeoIPDatabaseURL:             envOr("GEOIP_DATABASE_URL", yc.GeoIP.DatabaseURL, ""),

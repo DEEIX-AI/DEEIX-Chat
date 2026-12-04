@@ -83,8 +83,10 @@ storage:
     force_path_style: true
 
 geoip:
-  # Optional. Use none to disable, ipwhois for public lookup, or mmdb for a local GeoLite2/MMDB database.
+  # Optional. Use none to disable, ipwhois for public lookup, ipinfo or internetdata for those hosted APIs, or mmdb for a local GeoLite2/MMDB database.
   provider: ipwhois
+  # Optional. Token for ipinfo, or API key for internetdata (https://app.internetdata.io, with its terms at https://internetdata.io/terms and privacy policy at https://internetdata.io/privacy).
+  # token: ""
   timeout_ms: 2500
 
 observability:

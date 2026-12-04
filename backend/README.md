@@ -141,7 +141,7 @@ cp deploy/config.sqlite.example.yaml config.yaml
 - `POSTGRES_DSN`：PostgreSQL DSN
 - `REDIS_ADDR` / `REDIS_USERNAME` / `REDIS_PASSWORD` / `REDIS_DB` / `REDIS_TLS_ENABLED` / `REDIS_TLS_INSECURE_SKIP_VERIFY`：Redis 连接配置；`REDIS_TLS_INSECURE_SKIP_VERIFY` 会跳过证书校验，除非非标准 TLS 端点要求，否则保持关闭
 - `STORAGE_BACKEND`：`local` 或 `s3`
-- `GEOIP_PROVIDER`：`ipwhois`、`ipinfo`、`mmdb` 或 `none`
+- `GEOIP_PROVIDER`：`ipwhois`、`ipinfo`、`internetdata`、`mmdb` 或 `none`
 - `GEOIP_DATABASE_URL` / `GEOIP_DATABASE_PATH`：MMDB 数据库下载地址与本地缓存路径
 - `OTEL_ENABLED`：是否启用 OpenTelemetry Trace；未设置时，配置了 OTLP Endpoint 会自动启用
 - `OTEL_EXPORTER_OTLP_ENDPOINT`：OTLP Collector 地址
@@ -344,6 +344,14 @@ PostgreSQL 使用 4000 维 `halfvec` HNSW 表达式索引召回候选，再按�
 ```yaml
 geoip:
   provider: ipwhois
+```
+
+也可改用 InternetData；`token` 为可选 API Key，参见其[服务条款](https://internetdata.io/terms)与[隐私政策](https://internetdata.io/privacy)：
+
+```yaml
+geoip:
+  provider: internetdata
+  # token: ""
 ```
 
 生产环境如果希望降低外部依赖并提升审计稳定性，可改用本地 MMDB 数据库：
