@@ -29,6 +29,8 @@ type executeAssistantToolCallsInput struct {
 	Ledger            *toolExecutionLedger
 	ResultTokenBudget int64
 	Ephemeral         bool
+	AttachmentTool    *attachmentTool
+	NativeFileCount   int
 }
 
 type executeAssistantToolCallsResult struct {
@@ -69,8 +71,19 @@ func (s *Service) executeAssistantToolCalls(ctx context.Context, input executeAs
 		return executeAssistantToolCallsResult{}
 	}
 	executedToolCalls := append([]llm.ToolCall(nil), toolCalls...)
-	if input.TraceRecorder != nil {
-		summary, markdown, payload := buildToolTrace(buildRequestedToolCallRows(toolCalls, input.ToolNameMap, input.RunID))
+	// Only report local files after persistence. Do not copy the document
+	// body into the visible MCP trace.
+	traceCalls := toolCalls
+	if input.TraceRecorder != nil && input.AttachmentTool != nil {
+		traceCalls = nil
+		for _, call := range toolCalls {
+			if !input.AttachmentTool.handles(call) {
+				traceCalls = append(traceCalls, call)
+			}
+		}
+	}
+	if input.TraceRecorder != nil && len(traceCalls) > 0 {
+		summary, markdown, payload := buildToolTrace(buildRequestedToolCallRows(traceCalls, input.ToolNameMap, input.RunID))
 		input.TraceRecorder.syncToolSection(summary, markdown, payload, messageTraceStatusStreaming)
 	}
 
@@ -95,6 +108,15 @@ func (s *Service) executeAssistantToolCalls(ctx context.Context, input executeAs
 			ErrorJSON:      "",
 		}
 
+		if !input.Ephemeral && input.AttachmentTool.handles(item) {
+			local := input.AttachmentTool.stage(item, input.RunID, input.NativeFileCount)
+			result := buildToolResultForModel(local, modelToolName)
+			if local.Status == "requested" {
+				result.OutputJSON = `{"status":"pending_save"}`
+			}
+			slots[i] = toolExecutionSlot{row: local, result: result}
+			continue
+		}
 		binding := resolveMCPBinding(modelToolName, input.MCPBindings)
 		if binding == nil {
 			row.Status = "error"
@@ -201,8 +223,17 @@ func (s *Service) executeAssistantToolCalls(ctx context.Context, input executeAs
 			persistedToolCallKeys[toolCallPersistenceKey(slot.row)] = struct{}{}
 		}
 	}
-	if input.TraceRecorder != nil {
-		summary, markdown, payload := buildToolTrace(rows)
+	if input.TraceRecorder != nil && len(traceCalls) > 0 {
+		traceRows := rows
+		if len(traceCalls) != len(rows) {
+			traceRows = nil
+			for i, row := range rows {
+				if !input.AttachmentTool.handles(toolCalls[i]) {
+					traceRows = append(traceRows, row)
+				}
+			}
+		}
+		summary, markdown, payload := buildToolTrace(traceRows)
 		input.TraceRecorder.appendToolSection(summary, markdown, payload, messageTraceStatusCompleted)
 		input.TraceRecorder.completeTools()
 	}

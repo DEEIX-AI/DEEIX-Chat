@@ -481,6 +481,7 @@ type Config struct {
 	ContextMaxTurns              int
 	ContextCompactEnabled        bool
 	UIComponentsEnabled          bool // 是否向模型注入交互式组件目录
+	AutoCreateFilesDefault       bool // 模型和用户均未指定时是否提供内置文件生成工具
 	ContextWindowFallbackTokens  int
 	ContextCompactTriggerPercent int
 	ContextCompactPreserve       int

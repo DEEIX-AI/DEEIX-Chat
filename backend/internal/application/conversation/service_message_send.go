@@ -243,6 +243,7 @@ func (s *Service) sendMessageInternal(
 	}
 	defer func() {
 		if retErr != nil {
+			plan.attachmentTool.finalize(toolCallRows, false)
 			assistantReasoningText := ""
 			if traceRecorder != nil {
 				assistantReasoningText = traceRecorder.upstreamThinkContent()
@@ -715,6 +716,7 @@ func (s *Service) sendMessageInternal(
 		conversation:           conversation,
 		cfg:                    cfg,
 		tools:                  toolRuntime.definitions,
+		filePreference:         s.fileToolPreference(ctx, input, s.resolveMaxToolCallsPerRun()-len(imageProcessing.Rows)),
 		promptCacheSessionKey:  promptCacheSessionKey,
 		statefulContextConfig:  buildPromptContextConfigSignature(cfg),
 		statefulContextState:   buildPromptContextStateSignature(prefixMemories),
@@ -869,7 +871,16 @@ func (s *Service) sendMessageInternal(
 		))
 	}
 
-	for len(upstreamOutput.ToolCalls) > 0 && llmCallCount < runner.maxLLMCalls && remainingToolCalls > 0 {
+	attachments := plan.attachmentTool
+	toolsEnabled := !generateInput.DisableTools
+	for toolsEnabled && len(upstreamOutput.ToolCalls) > 0 && remainingToolCalls > 0 {
+		if rows := attachments.terminal(upstreamOutput, runID, remainingToolCalls, len(files.files)); len(rows) > 0 {
+			toolCallRows = append(toolCallRows, rows...)
+			break
+		}
+		if llmCallCount >= runner.maxLLMCalls {
+			break
+		}
 		pendingToolCalls := upstreamOutput.ToolCalls
 		if len(pendingToolCalls) > remainingToolCalls {
 			pendingToolCalls = pendingToolCalls[:remainingToolCalls]
@@ -908,6 +919,8 @@ func (s *Service) sendMessageInternal(
 			RequestID:         input.RequestID,
 			RunID:             runID,
 			ToolCalls:         pendingToolCalls,
+			AttachmentTool:    attachments,
+			NativeFileCount:   len(files.files),
 			ToolCallLimit:     remainingToolCalls,
 			TraceRecorder:     traceRecorder,
 			ToolNameMap:       toolRuntime.nameMap,
@@ -1002,6 +1015,7 @@ func (s *Service) sendMessageInternal(
 		totalServerSideToolUsage = addServerSideToolUsage(totalServerSideToolUsage, nextOutput.ServerSideToolUsage)
 		upstreamOutput = nextOutput
 		files.collect(route, followUpInput, nextOutput)
+		toolsEnabled = !followUpInput.DisableTools
 		llmCallCount = runner.llmRequestCount
 		assistantText = upstreamOutput.Text
 		nextNativeToolRows := upstreamServerToolCallRows(upstreamOutput, runID)
@@ -1045,7 +1059,7 @@ func (s *Service) sendMessageInternal(
 		retErr = ErrToolRunFinalAnswerMissing
 		return nil, retErr
 	}
-	if strings.TrimSpace(assistantText) == "" && len(upstreamOutput.GeneratedImages) == 0 && !files.present() {
+	if strings.TrimSpace(assistantText) == "" && len(upstreamOutput.GeneratedImages) == 0 && !files.present() && !attachments.used() {
 		retErr = ErrUpstreamEmptyResponse
 		return nil, retErr
 	}
@@ -1070,12 +1084,13 @@ func (s *Service) sendMessageInternal(
 		ContextConfig:     gen.statefulContextConfig,
 		ContextState:      gen.statefulContextState,
 		Messages:          buildNextStatefulPrefixMessages(fullLLMMessages, assistantText, assistantReasoningContent),
-		Tools:             toolRuntime.definitions,
+		Tools:             generateInput.Tools,
 		Options:           filteredOptions,
 	})
 	responseIDForPersistence := upstreamOutput.ResponseID
 	// 历史裁剪后的上游 response 不再代表数据库可重建的完整历史，禁止跨轮复用。
-	if toolHistoryTrimmedForRun {
+	// Terminal functions do not submit a remote function_call_output.
+	if toolHistoryTrimmedForRun || attachments.used() {
 		responseIDForPersistence = ""
 		statefulPromptFingerprint = ""
 	}
@@ -1131,6 +1146,7 @@ func (s *Service) sendMessageInternal(
 		AssistantReasoningContent: assistantReasoningContent,
 		GeneratedImages:           upstreamOutput.GeneratedImages,
 		GeneratedFiles:            files,
+		AttachmentTool:            attachments,
 		InputTokens:               effectiveInputTokens,
 		CacheReadTokens:           totalUsage.CacheReadTokens,
 		CacheWriteTokens:          totalUsage.CacheWriteTokens,
@@ -1244,7 +1260,7 @@ func (s *Service) sendMessageInternal(
 		s.completeModerationAfterSuccess(ctx, completeModerationAfterSuccessInput{
 			Coordinator:      moderationCoord,
 			Result:           result,
-			OutputText:       moderationOutputText(assistantText, assistantReasoningContent, traceRecorder.upstreamThinkContent()),
+			OutputText:       moderationOutputText(assistantText, assistantReasoningContent, traceRecorder.upstreamThinkContent(), attachments.moderationText()),
 			OutputImages:     outputImages,
 			EmbedInput:       input,
 			ReuseUserMessage: reuseUserMessage,

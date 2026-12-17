@@ -29,6 +29,7 @@ export type ChatSettings = {
   inputHeight: ChatInputHeight;
   contentWidth: ChatContentWidth;
   fileMode: FileMode;
+  autoCreateFiles: "default" | "true" | "false";
 };
 
 export type ModelPresentationGroup = [groupKey: string, items: PublicModelDTO[]];
