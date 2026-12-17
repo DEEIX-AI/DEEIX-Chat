@@ -114,6 +114,18 @@ func (a *attachmentTool) handles(call llm.ToolCall) bool {
 	return a != nil && call.ToolName == attachmentToolName && normalizeToolType(call.ToolType) == "function"
 }
 
+// Keep the model's call order. An attachment outside a mixed batch's budget
+// was requested but cannot be saved, even if the remaining tools succeed.
+func (a *attachmentTool) limitCalls(calls []llm.ToolCall, remaining int) []llm.ToolCall {
+	if len(calls) <= remaining {
+		return calls
+	}
+	if a != nil && slices.ContainsFunc(calls[remaining:], a.handles) {
+		a.failed = true
+	}
+	return calls[:remaining]
+}
+
 func (a *attachmentTool) stage(call llm.ToolCall, runID string, nativeCount int) model.ToolCall {
 	row := model.ToolCall{
 		RunID: runID, ToolCallID: strings.TrimSpace(call.ToolCallID), ToolName: attachmentToolName, ToolType: "function",

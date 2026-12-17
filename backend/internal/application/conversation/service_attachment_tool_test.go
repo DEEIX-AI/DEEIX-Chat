@@ -161,6 +161,34 @@ func TestAttachmentValidationAndBudget(t *testing.T) {
 	}
 }
 
+func TestMixedAttachmentBudget(t *testing.T) {
+	file := llm.ToolCall{ToolName: attachmentToolName, ToolType: "function"}
+	lookup := llm.ToolCall{ToolName: "lookup", ToolType: "function"}
+	for _, tc := range []struct {
+		name  string
+		calls []llm.ToolCall
+		limit int
+		warn  bool
+	}{
+		{"file skipped", []llm.ToolCall{lookup, file}, 1, true},
+		{"file retained", []llm.ToolCall{file, lookup}, 1, false},
+		{"fits", []llm.ToolCall{lookup, file}, 2, false},
+		{"only remote tools", []llm.ToolCall{lookup, lookup}, 1, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tool := &attachmentTool{}
+			got := tool.limitCalls(tc.calls, tc.limit)
+			if len(got) != tc.limit || got[0].ToolName != tc.calls[0].ToolName || tool.failed != tc.warn {
+				t.Fatalf("calls=%v warning=%v", got, tool.failed)
+			}
+		})
+	}
+	var disabled *attachmentTool
+	if len(disabled.limitCalls([]llm.ToolCall{lookup, file}, 1)) != 1 {
+		t.Fatal("disabled attachment tool changed the MCP limit")
+	}
+}
+
 func TestAttachmentStorageFailureIsNotSuccess(t *testing.T) {
 	cfg := config.NewRuntime(config.Config{MaxUploadFileBytes: 3})
 	upload := appupload.NewServiceWithRuntime(cfg, &wordUploadRepo{}, nil, appupload.Hooks{}, appupload.ErrorSet{}, "test")

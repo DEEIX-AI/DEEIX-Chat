@@ -881,10 +881,7 @@ func (s *Service) sendMessageInternal(
 		if llmCallCount >= runner.maxLLMCalls {
 			break
 		}
-		pendingToolCalls := upstreamOutput.ToolCalls
-		if len(pendingToolCalls) > remainingToolCalls {
-			pendingToolCalls = pendingToolCalls[:remainingToolCalls]
-		}
+		pendingToolCalls := attachments.limitCalls(upstreamOutput.ToolCalls, remainingToolCalls)
 		reasoningContent := ""
 		if reasoningContentPassback {
 			reasoningContent = outputReasoningContent(upstreamOutput)
@@ -980,6 +977,11 @@ func (s *Service) sendMessageInternal(
 			sendSpan.SetAttributes(attribute.Bool("conversation.tool.results_rebalanced", true))
 		}
 
+		// Go straight to the tool-free final synthesis below. Otherwise the
+		// model could request an attachment we no longer have budget to save.
+		if attachments != nil && remainingToolCalls <= 0 {
+			break
+		}
 		followUpInput := generateInput
 		if llmCallCount+1 >= runner.maxLLMCalls {
 			followUpInput.Messages = buildFinalToolSynthesisMessages(llmMessages, "The maximum number of LLM calls for this run has been reached. Stop calling tools and produce the final answer based on the tool results already available. If the information is insufficient, state the missing information directly.")
