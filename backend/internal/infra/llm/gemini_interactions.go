@@ -601,6 +601,7 @@ func consumeGeminiInteractionStream(
 }
 
 type geminiInteractionStreamState struct {
+	files                interactionFileState
 	toolCallIndexes      map[int64]int
 	argumentDeltaStarted map[int64]bool
 	serverToolCallIDs    map[int64]string
@@ -608,6 +609,7 @@ type geminiInteractionStreamState struct {
 
 func newGeminiInteractionStreamState() *geminiInteractionStreamState {
 	return &geminiInteractionStreamState{
+		files:                interactionFileState{outputSteps: make(map[int64]bool)},
 		toolCallIndexes:      make(map[int64]int),
 		argumentDeltaStarted: make(map[int64]bool),
 		serverToolCallIDs:    make(map[int64]string),
@@ -659,8 +661,14 @@ func applyGeminiInteractionStreamEvent(
 	if err := applyGeminiInteractionStreamMedia(parsed, eventType, result, onEvent); err != nil {
 		return err
 	}
+	if streamState != nil {
+		streamState.files.collect(parsed, eventType, result)
+	}
 	updateGeminiInteractionStreamToolCall(result, streamState, parsed, eventType)
 	if call, ok := updateGeminiInteractionStreamServerToolCall(streamState, parsed, eventType); ok {
+		if call.ToolName == "code_execution" && eventType == "step.delta" {
+			streamState.files.acceptResult(call)
+		}
 		appendUniqueToolCall(&result.ServerToolCalls, call)
 		result.ServerSideToolUsage = geminiInteractionServerToolUsage(result.ServerToolCalls)
 		result.Citations = geminiInteractionServerToolCitations(result.ServerToolCalls)
@@ -764,6 +772,10 @@ func mergeGeminiInteractionStreamFinal(
 	result.ServerSideToolUsage = geminiInteractionServerToolUsage(result.ServerToolCalls)
 	result.Citations = appendUniqueStrings(result.Citations, finalOutput.Citations...)
 	result.GeneratedImages = dedupeGeminiInteractionImages(append(result.GeneratedImages, finalOutput.GeneratedImages...))
+	result.GeneratedFilesTruncated = result.GeneratedFilesTruncated || finalOutput.GeneratedFilesTruncated
+	for _, file := range finalOutput.GeneratedFiles {
+		appendGeneratedFile(result, file)
+	}
 	result.GeneratedVideos = dedupeGeminiInteractionVideos(append(result.GeneratedVideos, finalOutput.GeneratedVideos...))
 	return nil
 }
@@ -944,6 +956,10 @@ func parseGeminiInteractionPayload(parsed map[string]any) *portllm.GenerateOutpu
 		GeneratedVideos: extractGeminiInteractionGeneratedVideos(payload),
 	}
 	output.ServerSideToolUsage = geminiInteractionServerToolUsage(output.ServerToolCalls)
+	var files interactionFileState
+	for _, raw := range asSlice(payload["steps"]) {
+		files.start(output, asMap(raw))
+	}
 	output.Citations = geminiInteractionServerToolCitations(output.ServerToolCalls)
 	for i := range output.GeneratedImages {
 		if output.GeneratedImages[i].RevisedPrompt == "" {

@@ -32,10 +32,12 @@ export const DEFAULT_CHAT_SETTINGS: ChatSettings = {
   inputHeight: "standard",
   contentWidth: "compact",
   fileMode: "auto",
+  autoCreateFiles: "default",
 };
 
 export function parseChatSettings(map: UserSettingsMap): ChatSettings {
   const fileMode = map["chat.file_mode"];
+  const autoCreateFiles = map["chat.auto_create_files"];
   const inputHeight = map["chat.input_height"];
   const contentWidth = map["chat.content_width"];
   const sendShortcut = map["chat.send_on_enter"];
@@ -62,6 +64,7 @@ export function parseChatSettings(map: UserSettingsMap): ChatSettings {
     inputHeight: isChatInputHeight(inputHeight) ? inputHeight : "standard",
     contentWidth: parseChatContentWidth(contentWidth),
     fileMode: isFileMode(fileMode) ? fileMode : "auto",
+    autoCreateFiles: autoCreateFiles === "true" || autoCreateFiles === "false" ? autoCreateFiles : "default",
   };
 }
 

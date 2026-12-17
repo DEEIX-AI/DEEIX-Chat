@@ -239,12 +239,14 @@ func normalizeRAGQuery(query string) string {
 func buildRAGCacheKey(userID uint, query string, ragFileObjs []domainconversation.FileObject, cfg config.Config) string {
 	fileSignatures := make([]string, 0, len(ragFileObjs))
 	for _, fo := range ragFileObjs {
-		fileSignatures = append(fileSignatures, fmt.Sprintf("%d:%s:%d:%s:%d",
+		// 检索结果包含展示名，同一对象在不同消息中可以有不同名称。
+		fileSignatures = append(fileSignatures, fmt.Sprintf("%d:%s:%d:%s:%d:%q",
 			fo.ID,
 			strings.TrimSpace(fo.FileID),
 			fo.ChunkCount,
 			strings.TrimSpace(fo.EmbedStatus),
 			fo.UpdatedAt.UnixNano(),
+			fo.FileName,
 		))
 	}
 	sort.Strings(fileSignatures)

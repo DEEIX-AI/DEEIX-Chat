@@ -347,7 +347,8 @@ export function ChatMessageBot({
     onEditImageAttachment,
     readOnly,
   ]);
-  const processAutoCollapseReady = Boolean(hasTraceBlocks || hasStreamdownContent || item.inlineAlert);
+  const fileSaveFailed = item.status === "success" && item.errorCode === "generated_file_save_failed";
+  const answerReady = Boolean(hasStreamdownContent || item.inlineAlert || visibleAttachments.length || fileSaveFailed);
 
   if (!readOnly && isEditing) {
     const nextContent = editingValue.trim();
@@ -408,7 +409,7 @@ export function ChatMessageBot({
         <MessageProcessTrace
           trace={processTrace}
           active={messageStreaming}
-          autoCollapseReady={processAutoCollapseReady}
+          autoCollapseReady={hasTraceBlocks || answerReady}
         />
       ) : null}
       <MessageAgentTrace
@@ -416,7 +417,7 @@ export function ChatMessageBot({
         activeToolBlock={toolTrace}
         activeThinkBlock={upstreamThink}
         messageStreaming={messageStreaming}
-        autoCollapseReady={hasStreamdownContent || Boolean(item.inlineAlert)}
+        autoCollapseReady={answerReady}
         autoExpandThinking={autoExpandThinking}
         autoExpandToolCalls={autoExpandToolCalls}
         runID={item.runID}
@@ -494,6 +495,12 @@ export function ChatMessageBot({
             align="start"
           />
         </div>
+      ) : null}
+
+      {fileSaveFailed ? (
+        <p role="status" className="mt-2 text-sm text-muted-foreground">
+          {submitT("generatedFileSaveFailed")}
+        </p>
       ) : null}
 
       {screenshotMeta}

@@ -10,6 +10,26 @@ import (
 	"github.com/DEEIX-AI/DEEIX-Chat/backend/internal/infra/config"
 )
 
+func TestFileToolDefaultAppliesFromStoredSettings(t *testing.T) {
+	var runtimeSettings RuntimeSettings
+	spec, ok := lookupSettingSpec("chat", "auto_create_files_default")
+	if !ok {
+		t.Fatal("file tool default not registered")
+	}
+	item := spec.seedSetting()
+	if item.Value != "false" {
+		t.Fatal("new sites must opt in")
+	}
+	var cfg config.Config
+	for _, value := range []string{"true", "false"} {
+		item.Value = value
+		runtimeSettings.applyItem(&cfg, item)
+		if cfg.AutoCreateFilesDefault != (value == "true") {
+			t.Fatalf("stored value %s not applied", value)
+		}
+	}
+}
+
 func TestSettingSpecsAreUniqueAndWellFormed(t *testing.T) {
 	seen := make(map[string]struct{}, len(settingSpecs))
 	for _, spec := range settingSpecs {

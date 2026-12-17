@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode"
 
 	apprag "github.com/DEEIX-AI/DEEIX-Chat/backend/internal/application/rag"
 	model "github.com/DEEIX-AI/DEEIX-Chat/backend/internal/domain/conversation"
@@ -27,6 +28,7 @@ const (
 
 type attachmentSnapshotRef struct {
 	FileID       string `json:"file_id"`
+	FileName     string `json:"file_name"`
 	Kind         string `json:"kind"`
 	MimeType     string `json:"mime_type"`
 	DetectedMIME string `json:"detected_mime"`
@@ -103,17 +105,41 @@ func filterCurrentAttachments(items []AttachmentInput) []AttachmentInput {
 	return result
 }
 
+// 同一文件对象可由不同名称的附件复用。分享、检索等只能按 file_id 查找的场景，
+// 快照缺名或有歧义时使用中性名称，不能回退到另一条消息上传时的名称。
+func snapshotFileName(name string) string {
+	name = strings.TrimSpace(name)
+	if name == "" || name == "." || name == ".." || strings.ContainsAny(name, "/\\") || strings.IndexFunc(name, unicode.IsControl) >= 0 {
+		return "attachment"
+	}
+	return name
+}
+
+func recordSnapshotFileName(names map[string]string, fileID, name string) {
+	name = snapshotFileName(name)
+	if prev, ok := names[fileID]; ok && name != prev {
+		name = "attachment"
+	}
+	names[fileID] = name
+}
+
 func bindAttachmentMessageRoles(items []AttachmentInput, messages []model.Message) []AttachmentInput {
 	if len(items) == 0 || len(messages) == 0 {
 		return items
 	}
 	roles := make(map[string]string)
+	names := make(map[string]string)
 	for _, message := range messages {
 		role := strings.ToLower(strings.TrimSpace(message.Role))
 		if role != "user" && role != "assistant" {
 			continue
 		}
-		for _, fileID := range parseAttachmentSnapshotFileIDs(message.Attachments) {
+		for _, ref := range parseAttachmentSnapshotRefs(message.Attachments) {
+			fileID := strings.TrimSpace(ref.FileID)
+			if fileID == "" {
+				continue
+			}
+			recordSnapshotFileName(names, fileID, ref.FileName)
 			if role == "user" || roles[fileID] == "" {
 				roles[fileID] = role
 			}
@@ -121,7 +147,11 @@ func bindAttachmentMessageRoles(items []AttachmentInput, messages []model.Messag
 	}
 	result := append([]AttachmentInput(nil), items...)
 	for index := range result {
-		result[index].MessageRole = roles[strings.TrimSpace(result[index].FileID)]
+		id := strings.TrimSpace(result[index].FileID)
+		result[index].MessageRole = roles[id]
+		if name, ok := names[id]; ok {
+			result[index].FileName = name
+		}
 	}
 	return result
 }

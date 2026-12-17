@@ -424,6 +424,7 @@
       "videoSavingArtifact": "Saving video"
     },
     "generationInterrupted": "Generation interrupted",
+    "generatedFileSaveFailed": "One or more attachments couldn't be saved. Check the file formats, size limits, and available storage.",
     "sendFailed": "Send failed",
     "queuedParentFailed": "Queued messages canceled",
     "queuedParentFailedDescription": "The previous message did not complete successfully, so its dependent queued messages were canceled.",

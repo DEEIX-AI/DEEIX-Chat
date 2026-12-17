@@ -67,8 +67,12 @@ type Client struct {
 func New(policy security.OutboundPolicy) *Client {
 	return &Client{
 		basePolicy: policy,
-		httpClients: outboundhttp.NewPool(policy, outboundhttp.DefaultCacheLimit, func(trustedPolicy security.OutboundPolicy, trustedOrigin string, _ string) (outboundhttp.ManagedClient, error) {
-			return newMediaArtifactHTTPClient(trustedPolicy, policy, trustedOrigin), nil
+		httpClients: outboundhttp.NewPool(policy, outboundhttp.DefaultCacheLimit, func(trustedPolicy security.OutboundPolicy, trustedOrigin string, variant string) (outboundhttp.ManagedClient, error) {
+			client := newMediaArtifactHTTPClient(trustedPolicy, policy, trustedOrigin)
+			if variant == generatedFileVariant {
+				client.Client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+			}
+			return client, nil
 		}),
 		pollAttempts: geminiFilePollAttempts,
 		pollInterval: geminiFilePollInterval,
@@ -148,6 +152,7 @@ func (c *Client) DownloadVideo(ctx context.Context, sourceURL string, trustedPro
 }
 
 type downloadRequest struct {
+	variant             string
 	url                 string
 	trustedEndpoint     string
 	headers             map[string]string
@@ -165,6 +170,9 @@ func (c *Client) download(ctx context.Context, input downloadRequest) (downloadR
 	}
 	if input.maxBytes <= 0 {
 		return downloadResult{}, fmt.Errorf("media artifact size limit must be positive")
+	}
+	if input.variant == generatedFileVariant && !sameArtifactOrigin(input.url, input.trustedEndpoint) {
+		return downloadResult{}, errors.New("generated file requires the original provider origin")
 	}
 	trustedEndpoint, policy, err := c.artifactPolicy(input.url, input.trustedEndpoint)
 	if err != nil {
@@ -187,7 +195,7 @@ func (c *Client) download(ctx context.Context, input downloadRequest) (downloadR
 	if sameArtifactOrigin(input.url, input.trustedEndpoint) && strings.TrimSpace(input.providerBearerToken) != "" {
 		request.Header.Set("Authorization", "Bearer "+strings.TrimSpace(input.providerBearerToken))
 	}
-	response, err := c.httpClients.Do(request, trustedEndpoint, "")
+	response, err := c.httpClients.Do(request, trustedEndpoint, input.variant)
 	if err != nil {
 		return downloadResult{}, sanitizeRequestError(input.failureLabel, err)
 	}

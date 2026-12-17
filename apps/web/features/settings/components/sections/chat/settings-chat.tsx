@@ -758,6 +758,30 @@ export function SettingsChat() {
               </SelectContent>
             </Select>
           </SettingsFieldRow>
+          <SettingsFieldRow
+            className="pt-4"
+            title={t("file.create.title")}
+            description={t("file.create.description")}
+          >
+            <Select
+              value={settings.autoCreateFiles}
+              onValueChange={handleEnum("chat.auto_create_files")}
+              disabled={loading}
+            >
+              <SelectTrigger
+                size="sm"
+                aria-label={t("file.create.title")}
+                className="text-left md:text-right *:data-[slot=select-value]:flex-1 *:data-[slot=select-value]:justify-start md:*:data-[slot=select-value]:justify-end"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent align="start">
+                <SelectItem value="default">{t("file.create.inherit")}</SelectItem>
+                <SelectItem value="true">{t("file.create.on")}</SelectItem>
+                <SelectItem value="false">{t("file.create.off")}</SelectItem>
+              </SelectContent>
+            </Select>
+          </SettingsFieldRow>
         </SettingsFieldList>
       </SettingsSection>
 

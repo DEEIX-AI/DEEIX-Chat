@@ -429,6 +429,13 @@
     },
     "file": {
       "sectionTitle": "File processing",
+      "create": {
+        "title": "Create attachments on demand",
+        "description": "Let supported models use the built-in file tool in regular chats. This adds input tokens and does not enable code execution. The default follows the model setting, then the site setting.",
+        "inherit": "Use default",
+        "on": "On when allowed",
+        "off": "Off"
+      },
       "modeTitle": "File processing mode",
       "mode": {
         "auto": "Auto",
