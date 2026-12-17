@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -21,7 +22,7 @@ const (
 
 type wordCommandRunner interface {
 	LookPath(file string) (string, error)
-	Run(ctx context.Context, name string, args ...string) (stdout string, stderr string, err error)
+	Run(ctx context.Context, stdin io.Reader, name string, args ...string) (stdout string, stderr string, err error)
 }
 
 type execWordRunner struct{}
@@ -47,7 +48,7 @@ func extractWordText(ctx context.Context, absPath string, data []byte, mimeType 
 	switch resolveWordFormat(mimeType, fileName) {
 	case wordFormatDOC:
 		return WordResult{
-			Text:   extractDocText(ctx, absPath, runner),
+			Text:   extractDocText(ctx, absPath, data, runner),
 			Engine: "builtin_doc",
 		}
 	default:
@@ -75,33 +76,47 @@ func resolveWordFormat(mimeType string, fileName string) string {
 	}
 }
 
-func extractDocText(ctx context.Context, absPath string, runner wordCommandRunner) string {
+func extractDocText(ctx context.Context, absPath string, data []byte, runner wordCommandRunner) string {
 	if strings.TrimSpace(absPath) == "" || runner == nil {
 		return ""
 	}
-	extractors := []func(context.Context, string, wordCommandRunner) (string, error){
-		extractDocTextWithAntiword,
-		extractDocTextWithTextutil,
-	}
-	for _, extractor := range extractors {
-		text, err := extractor(ctx, absPath, runner)
-		if err != nil {
-			continue
-		}
+	if text, err := extractDocTextWithAntiword(ctx, absPath, data, runner); err == nil {
 		if text = normalizeCommandText(text); text != "" {
 			return text
 		}
 	}
-	return ""
+	text, err := extractDocTextWithTextutil(ctx, absPath, runner)
+	if err != nil {
+		return ""
+	}
+	return normalizeCommandText(text)
 }
 
-func extractDocTextWithAntiword(ctx context.Context, absPath string, runner wordCommandRunner) (string, error) {
+// Some writers append metadata after the last OLE sector. Antiword rejects
+// unaligned files. Pad only its input stream, never the stored document.
+func paddedDocInput(data []byte) io.Reader {
+	const sectorSize = 512
+	tail := len(data) % sectorSize
+	if tail == 0 || len(data) < sectorSize ||
+		!bytes.HasPrefix(data, []byte("\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1")) ||
+		// Compound file v3, little endian, sector shift 9.
+		!bytes.Equal(data[26:32], []byte{3, 0, 0xfe, 0xff, 9, 0}) {
+		return nil
+	}
+	return io.MultiReader(bytes.NewReader(data), bytes.NewReader(make([]byte, sectorSize-tail)))
+}
+
+func extractDocTextWithAntiword(ctx context.Context, absPath string, data []byte, runner wordCommandRunner) (string, error) {
 	bin, err := runner.LookPath("antiword")
 	if err != nil {
 		return "", err
 	}
+	stdin := paddedDocInput(data)
+	if stdin != nil {
+		absPath = "-"
+	}
 	// Minimal images can use the C locale, which loses non-ASCII characters by default.
-	stdout, stderr, runErr := runner.Run(ctx, bin, "-m", "UTF-8.txt", absPath)
+	stdout, stderr, runErr := runner.Run(ctx, stdin, bin, "-m", "UTF-8.txt", absPath)
 	if runErr != nil {
 		return "", commandError(runErr, stderr)
 	}
@@ -113,7 +128,7 @@ func extractDocTextWithTextutil(ctx context.Context, absPath string, runner word
 	if err != nil {
 		return "", err
 	}
-	stdout, stderr, runErr := runner.Run(ctx, bin, "-convert", "txt", "-stdout", absPath)
+	stdout, stderr, runErr := runner.Run(ctx, nil, bin, "-convert", "txt", "-stdout", absPath)
 	if runErr != nil {
 		return "", commandError(runErr, stderr)
 	}
@@ -190,8 +205,9 @@ func (execWordRunner) LookPath(file string) (string, error) {
 	return exec.LookPath(file)
 }
 
-func (execWordRunner) Run(ctx context.Context, name string, args ...string) (string, string, error) {
+func (execWordRunner) Run(ctx context.Context, stdin io.Reader, name string, args ...string) (string, string, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Stdin = stdin
 	var stdout bytes.Buffer
 	var stderr bytes.Buffer
 	cmd.Stdout = &stdout
