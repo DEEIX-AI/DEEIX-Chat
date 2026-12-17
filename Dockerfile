@@ -84,7 +84,7 @@ RUN --mount=type=cache,id=go-mod,target=/go/pkg/mod \
 FROM debian:bookworm-slim AS runtime-deps
 
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends ca-certificates tzdata \
+  && apt-get install -y --no-install-recommends antiword ca-certificates tzdata \
   && rm -rf /var/lib/apt/lists/*
 
 
@@ -92,6 +92,9 @@ FROM debian:bookworm-slim AS runtime
 
 WORKDIR /app
 
+COPY --from=runtime-deps /usr/bin/antiword /usr/bin/antiword
+COPY --from=runtime-deps /usr/share/antiword /usr/share/antiword
+COPY --from=runtime-deps /usr/share/doc/antiword/copyright /usr/share/doc/antiword/copyright
 COPY --from=runtime-deps /etc/ssl/certs /etc/ssl/certs
 COPY --from=runtime-deps /usr/share/zoneinfo /usr/share/zoneinfo
 COPY --from=runtime-deps /etc/localtime /etc/localtime
