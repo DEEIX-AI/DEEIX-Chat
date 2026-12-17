@@ -101,7 +101,7 @@ export function MessageAttachmentRow({
     <>
       <div className={`flex max-w-full flex-wrap gap-2 sm:max-w-[70%] ${align === "start" ? "justify-start" : "justify-end"}`}>
         {attachments.map((att) => (
-          <AttachmentCard key={att.fileID} att={att} onClick={() => handleClick(att)} />
+          <AttachmentCard key={`${att.fileID}:${att.fileName}`} att={att} onClick={() => handleClick(att)} />
         ))}
       </div>
       {activeAtt ? (

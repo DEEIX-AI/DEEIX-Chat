@@ -274,3 +274,29 @@ func samePromptMessage(left llm.Message, right llm.Message) bool {
 	}
 	return true
 }
+
+func TestTurnDocumentsUseMessageNamesForReusedContent(t *testing.T) {
+	messages := []model.Message{
+		{Role: "assistant", Content: "first", Attachments: `[{"file_id":"same","file_name":"first.md"}]`},
+		{Role: "user", Content: "next"},
+		{Role: "assistant", Content: "second", Attachments: `[{"file_id":"same","file_name":"second.csv"}]`},
+		{Role: "user", Content: "continue"},
+	}
+	files := []AttachmentInput{turnDocumentTestFile("same", "original.txt", "a,b", fileContextModeFull)}
+	single := bindAttachmentMessageRoles(files, messages[:2])
+	if fileContextPlanRAGObjects(single)[0].FileName != "first.md" || files[0].FileName != "original.txt" {
+		t.Fatalf("wrong retrieval name: %v", single)
+	}
+	bound := bindAttachmentMessageRoles(files, messages)
+	if bound[0].FileName != "attachment" {
+		t.Fatalf("ambiguous retrieval name: %q", bound[0].FileName)
+	}
+	history := historyMessagesFromDomain(messages, historyMessageOptions{})
+	result := placeTurnDocuments(history, messages, bound, turnDocumentOptions{})
+	for i, name := range []string{"first.md", "second.csv"} {
+		doc, _ := turnParts(t, result.Messages[i*2+1])
+		if !strings.Contains(doc, `source="`+name+`"`) || strings.Contains(doc, "original.txt") {
+			t.Fatalf("wrong turn name: %q", doc)
+		}
+	}
+}
