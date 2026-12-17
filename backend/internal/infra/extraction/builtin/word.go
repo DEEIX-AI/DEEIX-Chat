@@ -100,7 +100,8 @@ func extractDocTextWithAntiword(ctx context.Context, absPath string, runner word
 	if err != nil {
 		return "", err
 	}
-	stdout, stderr, runErr := runner.Run(ctx, bin, absPath)
+	// Minimal images can use the C locale, which loses non-ASCII characters by default.
+	stdout, stderr, runErr := runner.Run(ctx, bin, "-m", "UTF-8.txt", absPath)
 	if runErr != nil {
 		return "", commandError(runErr, stderr)
 	}
