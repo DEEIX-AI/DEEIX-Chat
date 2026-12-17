@@ -412,7 +412,7 @@ func (s *Service) cloneSharedFiles(
 	targetUserID uint,
 	messages []model.Message,
 ) (map[string]*model.FileObject, error) {
-	fileIDs := collectSharedAttachmentFileIDs(messages)
+	fileIDs, names := sharedAttachmentFiles(messages)
 	if len(fileIDs) == 0 {
 		return map[string]*model.FileObject{}, nil
 	}
@@ -427,6 +427,7 @@ func (s *Service) cloneSharedFiles(
 			return nil, err
 		}
 		target := cloneFileObjectForUser(source, targetUserID)
+		target.FileName = names[sourceFileID]
 		if _, err = s.repo.CreateFileObjectAndConsumeQuota(ctx, target, quotaLimit); err != nil {
 			if isStorageQuotaExceededError(err) {
 				return nil, ErrStorageQuotaExceeded
@@ -442,23 +443,22 @@ func (s *Service) cloneSharedFiles(
 	return cloned, nil
 }
 
-func collectSharedAttachmentFileIDs(messages []model.Message) []string {
+func sharedAttachmentFiles(messages []model.Message) ([]string, map[string]string) {
 	result := make([]string, 0)
-	seen := make(map[string]struct{})
+	names := make(map[string]string)
 	for _, message := range messages {
-		for _, attachment := range parseSharedAttachmentSnapshots(message.Attachments) {
+		for _, attachment := range parseAttachmentSnapshotRefs(message.Attachments) {
 			fileID := strings.TrimSpace(attachment.FileID)
 			if fileID == "" {
 				continue
 			}
-			if _, exists := seen[fileID]; exists {
-				continue
+			if _, exists := names[fileID]; !exists {
+				result = append(result, fileID)
 			}
-			seen[fileID] = struct{}{}
-			result = append(result, fileID)
+			recordSnapshotFileName(names, fileID, attachment.FileName)
 		}
 	}
-	return result
+	return result, names
 }
 
 func cloneFileObjectForUser(source *model.FileObject, targetUserID uint) *model.FileObject {
@@ -570,10 +570,7 @@ func (s *Service) cloneSharedMessageAttachments(
 		if kind == "" {
 			kind = "file"
 		}
-		fileName := strings.TrimSpace(snapshot.FileName)
-		if fileName == "" {
-			fileName = targetFile.FileName
-		}
+		fileName := snapshotFileName(snapshot.FileName)
 		mimeType := strings.TrimSpace(snapshot.MimeType)
 		if mimeType == "" {
 			mimeType = targetFile.MimeType
@@ -1056,27 +1053,18 @@ func (s *Service) OpenSharedConversationFileContent(ctx context.Context, shareID
 	if err != nil {
 		return nil, err
 	}
-	if !sharedMessagesIncludeFile(messages, normalizedFileID) {
+	_, names := sharedAttachmentFiles(messages)
+	name, ok := names[normalizedFileID]
+	if !ok {
 		return nil, ErrFileNotFound
 	}
-	return s.uploadSvc.OpenFileContent(ctx, share.UserID, normalizedFileID)
-}
-
-func sharedMessagesIncludeFile(messages []model.Message, fileID string) bool {
-	for _, message := range messages {
-		attachments := []struct {
-			FileID string `json:"file_id"`
-		}{}
-		if err := json.Unmarshal([]byte(strings.TrimSpace(message.Attachments)), &attachments); err != nil {
-			continue
-		}
-		for _, attachment := range attachments {
-			if strings.TrimSpace(attachment.FileID) == fileID {
-				return true
-			}
-		}
+	content, err := s.uploadSvc.OpenFileContent(ctx, share.UserID, normalizedFileID)
+	if err != nil {
+		return nil, err
 	}
-	return false
+	// 只改下载名称；文件内容和 Content-Type 仍以授权后的存储对象为准。
+	content.File.FileName = name
+	return content, nil
 }
 
 func toConversationShareResult(share *model.ConversationShare) *ConversationShareResult {

@@ -585,6 +585,10 @@ func parseResponsesStreamErrorEvent(parsed map[string]any, rawBody string) error
 func parseResponsesOutput(adapter string, parsed map[string]any, result *portllm.GenerateOutput) {
 	result.Text = getString(parsed["output_text"])
 	outputItems := asSlice(parsed["output"])
+	// 同时覆盖非流式响应和 SSE response.completed，绝不从增量文本推断文件。
+	if adapter == portllm.AdapterOpenAIResponses && getString(parsed["status"]) == "completed" {
+		collectResponseFiles(result, outputItems)
+	}
 	textChunks := make([]string, 0, len(outputItems))
 
 	for _, raw := range outputItems {
