@@ -954,7 +954,7 @@ func parseGeminiInteractionPayload(parsed map[string]any) *portllm.GenerateOutpu
 }
 
 // parseGeminiInteractionUsage 按 Interactions 官方 usage 字段拆分缓存输入、输出和思考 token。
-// 官方文档示例满足 total_tokens = total_input_tokens + total_output_tokens + total_thought_tokens，
+// 官方语义满足 total_tokens = total_input_tokens + total_tool_use_tokens + total_output_tokens + total_thought_tokens，
 // 即 total_output_tokens 不含思考 token，与 generateContent 的 candidatesTokenCount/thoughtsTokenCount
 // 语义一致；输出与思考分别记账、相加计费，不会重复计费。
 func parseGeminiInteractionUsage(parsed map[string]any) portllm.Usage {
@@ -971,8 +971,10 @@ func parseGeminiInteractionUsage(parsed map[string]any) portllm.Usage {
 	}
 	totalInputTokens := toInt64(usage["total_input_tokens"])
 	cacheReadTokens := toInt64(usage["total_cached_tokens"])
+	// 与 parseGeminiUsage 一致：url_context 等内置工具回灌给模型的 token 分开上报，按输入计费，且不属于缓存部分。
+	toolUseTokens := toInt64(usage["total_tool_use_tokens"])
 	return portllm.Usage{
-		InputTokens:     nonCachedInputTokens(totalInputTokens, cacheReadTokens),
+		InputTokens:     nonCachedInputTokens(totalInputTokens, cacheReadTokens) + max(toolUseTokens, 0),
 		OutputTokens:    toInt64(usage["total_output_tokens"]),
 		CacheReadTokens: cacheReadTokens,
 		ReasoningTokens: toInt64(usage["total_thought_tokens"]),
