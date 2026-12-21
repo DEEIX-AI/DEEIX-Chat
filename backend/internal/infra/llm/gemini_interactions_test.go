@@ -449,7 +449,7 @@ func TestParseGeminiInteractionOutputExtractsReasoningAndOfficialUsage(t *testin
 	if output.Reasoning == nil || output.Reasoning.Summary != "Check the inputs.\n\nThen answer." || output.Reasoning.Signature != "thought-signature" {
 		t.Fatalf("unexpected reasoning: %#v", output.Reasoning)
 	}
-	if output.Usage.InputTokens != 6 || output.Usage.CacheReadTokens != 4 || output.Usage.OutputTokens != 6 || output.Usage.ReasoningTokens != 3 || output.Usage.ServiceTier != "priority" {
+	if output.Usage.InputTokens != 8 || output.Usage.CacheReadTokens != 4 || output.Usage.OutputTokens != 6 || output.Usage.ReasoningTokens != 3 || output.Usage.ServiceTier != "priority" {
 		t.Fatalf("unexpected usage: %#v", output.Usage)
 	}
 	if !strings.Contains(output.Usage.RawUsageJSON, `"total_tool_use_tokens":2`) {
@@ -661,10 +661,10 @@ func TestApplyGeminiInteractionStreamEventCapturesThoughtSummaryAndMetadataUsage
 	if len(reasoningEvents) != 2 || reasoningEvents[0].Kind != "summary_text" {
 		t.Fatalf("unexpected streamed reasoning events: %#v", reasoningEvents)
 	}
-	if result.Usage.InputTokens != 10 || result.Usage.CacheReadTokens != 2 || result.Usage.OutputTokens != 4 || result.Usage.ReasoningTokens != 3 {
+	if result.Usage.InputTokens != 11 || result.Usage.CacheReadTokens != 2 || result.Usage.OutputTokens != 4 || result.Usage.ReasoningTokens != 3 {
 		t.Fatalf("unexpected metadata usage: %#v", result.Usage)
 	}
-	if len(usageEvents) != 1 || usageEvents[0].InputTokens != 10 {
+	if len(usageEvents) != 1 || usageEvents[0].InputTokens != 11 {
 		t.Fatalf("unexpected usage events: %#v", usageEvents)
 	}
 	if result.ResponseID != "interaction-thought-stream" || result.Text != "Answer" {
@@ -868,7 +868,7 @@ data: [DONE]
 	if len(output.GeneratedVideos) != 1 || output.GeneratedVideos[0].URL != "https://example.com/video.mp4" || output.GeneratedVideos[0].MIMEType != "video/mp4" {
 		t.Fatalf("unexpected streamed videos: %#v", output.GeneratedVideos)
 	}
-	if len(usageEvents) != 2 || output.Usage.InputTokens != 3 || output.Usage.CacheReadTokens != 1 || output.Usage.OutputTokens != 2 || output.Usage.ReasoningTokens != 3 || output.Usage.ServiceTier != "standard" {
+	if len(usageEvents) != 2 || output.Usage.InputTokens != 4 || output.Usage.CacheReadTokens != 1 || output.Usage.OutputTokens != 2 || output.Usage.ReasoningTokens != 3 || output.Usage.ServiceTier != "standard" {
 		t.Fatalf("unexpected stream usage events=%#v output=%#v", usageEvents, output.Usage)
 	}
 }
@@ -909,6 +909,19 @@ func TestParseGeminiInteractionUsageReadsOfficialStepShapes(t *testing.T) {
 				t.Fatalf("unexpected usage: %#v", usage)
 			}
 		})
+	}
+}
+
+func TestParseGeminiInteractionUsageCountsToolUseTokensAsInput(t *testing.T) {
+	usage := parseGeminiInteractionUsage(map[string]any{
+		"usage": map[string]any{
+			"total_input_tokens":    float64(100),
+			"total_cached_tokens":   float64(20),
+			"total_tool_use_tokens": float64(500),
+		},
+	})
+	if usage.InputTokens != 580 || usage.CacheReadTokens != 20 {
+		t.Fatalf("unexpected usage: %#v", usage)
 	}
 }
 
