@@ -83,7 +83,7 @@ backend/
 
 管理员可在模型的原生工具设置中配置可用性和默认启用状态。网关须转发相应的工具事件和文件接口；远程下载仅访问原渠道，不跟随重定向。文件使用现有上传、用户配额和处理流程，包括站点配置的提取引擎。跨消息复用内容时保留各消息的附件名。
 
-支持 DOCX、XLSX、PPTX、PDF、TXT、Markdown、CSV、JSON、PNG、JPEG、GIF、WebP。每条回复最多 4 个生成文件，合计 20 MiB；单个 Office 包解压后不超过 64 MiB。仍受站点 MIME 白名单和上传限制约束。超限或保存失败时保留原有正文和其他成功附件，消息状态仍为 `success`，通过已有 `errorCode` 字段返回 `generated_file_save_failed`，供客户端显示提示。
+支持 DOCX、XLSX、PPTX、PDF、TXT、Markdown、CSV、JSON、静态 SVG、PNG、JPEG、GIF、WebP。每条回复最多 4 个生成文件，合计 20 MiB；单个 Office 包解压后不超过 64 MiB。仍受站点 MIME 白名单和上传限制约束。超限或保存失败时保留原有正文和其他成功附件，消息状态仍为 `success`，通过已有 `errorCode` 字段返回 `generated_file_save_failed`，供客户端显示提示。
 
 ## 按需生成附件
 

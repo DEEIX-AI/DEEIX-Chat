@@ -47,6 +47,8 @@ func TestStaticSVGDownload(t *testing.T) {
 		t.Fatal("static diagram should download as source")
 	}
 	for _, raw := range []string{
+		strings.Repeat(`<?xml version="1.0"?>`, 2) + root + body + "</svg>",
+		root + `<rect width="2" width="3"/></svg>`,
 		root + body, root + body + "</svg>trailing", strings.Repeat(root+body+"</svg>", 2),
 		`<!DOCTYPE svg>` + root + body + "</svg>", `<?xml-stylesheet href="a"?>` + root + body + "</svg>",
 		root + `<script/></svg>`, root + `<foreignObject/></svg>`, root + `<path onload="x"/></svg>`,

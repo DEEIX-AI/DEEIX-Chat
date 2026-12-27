@@ -6,6 +6,7 @@ import (
 	"io"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 )
 
 const svgNamespace = "http://www.w3.org/2000/svg"
@@ -15,12 +16,13 @@ var localPaint = regexp.MustCompile(`^url\(#[A-Za-z_][A-Za-z0-9_.:-]*\)$`)
 // staticSVG accepts a bounded subset for downloadable vector diagrams. This
 // is not a browser sanitizer: keep the plain-text and attachment policies.
 func staticSVG(data []byte) bool {
-	if len(data) > 1<<20 {
+	if len(data) > 1<<20 || !utf8.Valid(data) {
 		return false
 	}
 	dec := xml.NewDecoder(bytes.NewReader(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))))
 	depth, elements := 0, 0
 	for {
+		atStart := dec.InputOffset() == 0
 		token, err := dec.Token()
 		if err == io.EOF {
 			return depth == 0 && elements > 1
@@ -61,7 +63,7 @@ func staticSVG(data []byte) bool {
 		case xml.Comment:
 			continue
 		case xml.ProcInst:
-			if v.Target != "xml" || elements != 0 {
+			if !atStart || v.Target != "xml" {
 				return false
 			}
 		default:

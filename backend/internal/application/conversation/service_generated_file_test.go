@@ -21,6 +21,7 @@ func (testClaudeFiles) DownloadAnthropicFile(_ context.Context, _, _, _, _ strin
 }
 
 func TestGeneratedFilePersistence(t *testing.T) {
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg"><text>Sample</text></svg>`
 	for _, tc := range []struct {
 		protocol string
 		tool     map[string]any
@@ -29,6 +30,7 @@ func TestGeneratedFilePersistence(t *testing.T) {
 		{llm.AdapterAnthropicMessages, map[string]any{"type": "code_execution_20250825", "name": "code_execution"}, llm.GeneratedFile{FileID: "file_test"}},
 		{llm.AdapterGoogleGenerateContent, map[string]any{"code_execution": map[string]any{}}, llm.GeneratedFile{MIMEType: "text/csv", InlineBase64: base64.StdEncoding.EncodeToString([]byte("a,b"))}},
 		{llm.AdapterGeminiInteractions, map[string]any{"type": "code_execution"}, llm.GeneratedFile{MIMEType: "text/csv", InlineBase64: "YSxi"}},
+		{llm.AdapterGoogleGenerateContent, map[string]any{"code_execution": map[string]any{}}, llm.GeneratedFile{MIMEType: "image/svg+xml", InlineBase64: base64.StdEncoding.EncodeToString([]byte(svg))}},
 	} {
 		t.Run(tc.protocol, func(t *testing.T) {
 			route := &channel.ResolvedRoute{Protocol: tc.protocol}
@@ -59,7 +61,15 @@ func TestGeneratedFilePersistence(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer f.Reader.Close()
-			if b, err := io.ReadAll(f.Reader); err != nil || string(b) != "a,b" {
+			want := "a,b"
+			if tc.file.MIMEType == "image/svg+xml" {
+				want = svg
+				a := repo.attachments[0]
+				if a.Kind != "file" || a.FileName != "result-1.svg" || a.MimeType != "text/plain" || f.ContentType != "text/plain" {
+					t.Fatal("expected downloadable SVG source, not an inline image")
+				}
+			}
+			if b, err := io.ReadAll(f.Reader); err != nil || string(b) != want {
 				t.Fatal("file content mismatch")
 			}
 			arg.Route = nil
