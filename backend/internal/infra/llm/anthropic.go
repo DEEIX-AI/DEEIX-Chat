@@ -903,6 +903,7 @@ func parseAnthropicResponse(body []byte, classifier anthropicToolClassifier) (*p
 		ServerSideToolUsage: parseAnthropicServerSideToolUsage(parsed),
 		RawJSON:             string(body),
 	}
+	collectAnthropicFiles(result)
 	return result, nil
 }
 
@@ -1420,6 +1421,7 @@ func applyAnthropicStreamEvent(
 		}
 
 	case "message_stop":
+		collectAnthropicFiles(result)
 		return errAnthropicStreamDone
 
 	case "error":

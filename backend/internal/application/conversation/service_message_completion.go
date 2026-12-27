@@ -24,6 +24,7 @@ type persistMessageGenerationInput struct {
 	AssistantText             string
 	AssistantReasoningContent string
 	GeneratedImages           []llm.GeneratedImage
+	GeneratedFiles            generatedFileBatch
 	InputTokens               int64
 	CacheReadTokens           int64
 	CacheWriteTokens          int64
@@ -107,7 +108,7 @@ func (s *Service) persistSuccessfulMessageGeneration(ctx context.Context, input 
 		input.UserMessage.TokenUsage = input.InputTokens + input.CacheReadTokens + input.CacheWriteTokens
 	}
 
-	if completed, err := s.persistAssistantImagePayloadIfPresent(ctx, input); err != nil {
+	if completed, err := s.persistAssistantArtifactsIfPresent(ctx, input); err != nil {
 		return err
 	} else if completed {
 		return s.finishSuccessfulMessageGeneration(ctx, input)
@@ -181,8 +182,9 @@ func assistantCompletionCacheWriteTokens(input persistMessageGenerationInput) in
 	return 0
 }
 
-// persistAssistantImagePayloadIfPresent 保存结构化图片或兼容旧文本图片载荷。
-func (s *Service) persistAssistantImagePayloadIfPresent(ctx context.Context, input persistMessageGenerationInput) (bool, error) {
+// persistAssistantArtifactsIfPresent 将制品与回复一次性关联，复用现有消息附件接口。
+func (s *Service) persistAssistantArtifactsIfPresent(ctx context.Context, input persistMessageGenerationInput) (bool, error) {
+	hasFiles := input.GeneratedFiles.present()
 	var normalized *assistantImageContentNormalization
 	var err error
 	if len(input.GeneratedImages) > 0 {
@@ -194,7 +196,7 @@ func (s *Service) persistAssistantImagePayloadIfPresent(ctx context.Context, inp
 			ArtifactSource:     mediaArtifactSourceFor(input.Route),
 			GeneratedImages:    input.GeneratedImages,
 		})
-	} else {
+	} else if !hasFiles {
 		normalized, err = s.normalizeAssistantImageContent(ctx, assistantImageContentInput{
 			UserID:             input.SendInput.UserID,
 			ConversationID:     input.SendInput.ConversationID,
@@ -203,12 +205,24 @@ func (s *Service) persistAssistantImagePayloadIfPresent(ctx context.Context, inp
 			Content:            input.AssistantText,
 		})
 	}
+	if err == nil && hasFiles {
+		if normalized == nil {
+			normalized = &assistantImageContentNormalization{}
+		}
+		err = s.appendGeneratedFiles(ctx, input, normalized)
+	}
 	if err != nil || normalized == nil {
 		return false, err
 	}
 	contentType := "image"
 	content := normalized.Content
-	if len(input.GeneratedImages) > 0 && strings.TrimSpace(input.AssistantText) != "" {
+	if hasFiles {
+		contentType = "mixed"
+		if len(normalized.AttachmentRows) == 0 {
+			contentType = "text"
+		}
+		content = strings.TrimSpace(documentReplyText(input.AssistantText) + "\n\n" + normalized.Content)
+	} else if len(input.GeneratedImages) > 0 && strings.TrimSpace(input.AssistantText) != "" {
 		contentType = "mixed"
 		content = strings.TrimSpace(input.AssistantText) + "\n\n" + normalized.Content
 	}
@@ -229,6 +243,7 @@ func (s *Service) persistAssistantImagePayloadIfPresent(ctx context.Context, inp
 				ReasoningTokens:  input.ReasoningTokens,
 				LatencyMS:        input.AssistantLatency,
 				Status:           "success",
+				ErrorCode:        input.AssistantMessage.ErrorCode,
 				ReasoningEffort:  input.AssistantMessage.ReasoningEffort,
 			},
 			normalized.AttachmentRows,
@@ -254,6 +269,7 @@ func (s *Service) persistAssistantImagePayloadIfPresent(ctx context.Context, inp
 				ReasoningTokens:  input.ReasoningTokens,
 				LatencyMS:        input.AssistantLatency,
 				Status:           "success",
+				ErrorCode:        input.AssistantMessage.ErrorCode,
 				ReasoningEffort:  input.AssistantMessage.ReasoningEffort,
 			},
 			normalized.AttachmentRows,

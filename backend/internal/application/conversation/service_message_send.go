@@ -447,7 +447,7 @@ func (s *Service) sendMessageInternal(
 
 	// 构建完整活跃分支路径。完整消息仅在模型路由与滚动快照已解析后按需加载，
 	// 避免默认分支定位和 Prompt 规划分别水合同一批附件与引用。
-	contextMessages := buildModelContextMessages(branchState, userMessage, normalizedBranchReason)
+	contextMessages := buildModelContextMessages(branchState, userMessage)
 
 	// 软阈值压缩仍可按配置在响应后异步执行；只有当前请求已经越过所选模型的
 	// 有效输入预算时，才同步生成滚动快照，避免本轮先被静默截断、下一轮才补摘要。
@@ -844,6 +844,8 @@ func (s *Service) sendMessageInternal(
 	reasoningContentPassback = plan.reasoningContentPassback
 
 	assistantText := upstreamOutput.Text
+	var files generatedFileBatch
+	files.collect(route, generateInput, upstreamOutput)
 	nativeToolRows := upstreamServerToolCallRows(upstreamOutput, runID)
 	toolCallRows = append(toolCallRows, nativeToolRows...)
 	totalUsage := upstreamOutput.Usage
@@ -999,6 +1001,7 @@ func (s *Service) sendMessageInternal(
 		totalUsage = mergeFollowUpUsage(totalUsage, nextOutput, runner.usage)
 		totalServerSideToolUsage = addServerSideToolUsage(totalServerSideToolUsage, nextOutput.ServerSideToolUsage)
 		upstreamOutput = nextOutput
+		files.collect(route, followUpInput, nextOutput)
 		llmCallCount = runner.llmRequestCount
 		assistantText = upstreamOutput.Text
 		nextNativeToolRows := upstreamServerToolCallRows(upstreamOutput, runID)
@@ -1042,7 +1045,7 @@ func (s *Service) sendMessageInternal(
 		retErr = ErrToolRunFinalAnswerMissing
 		return nil, retErr
 	}
-	if strings.TrimSpace(assistantText) == "" && len(upstreamOutput.GeneratedImages) == 0 {
+	if strings.TrimSpace(assistantText) == "" && len(upstreamOutput.GeneratedImages) == 0 && !files.present() {
 		retErr = ErrUpstreamEmptyResponse
 		return nil, retErr
 	}
@@ -1127,6 +1130,7 @@ func (s *Service) sendMessageInternal(
 		AssistantText:             assistantText,
 		AssistantReasoningContent: assistantReasoningContent,
 		GeneratedImages:           upstreamOutput.GeneratedImages,
+		GeneratedFiles:            files,
 		InputTokens:               effectiveInputTokens,
 		CacheReadTokens:           totalUsage.CacheReadTokens,
 		CacheWriteTokens:          totalUsage.CacheWriteTokens,

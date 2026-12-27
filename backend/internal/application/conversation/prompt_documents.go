@@ -128,27 +128,30 @@ func placeTurnDocuments(history []llm.Message, domainMessages []model.Message, a
 			continue
 		}
 		historyIndex++
-		fileIDs := parseAttachmentSnapshotFileIDs(item.Attachments)
+		refs := parseAttachmentSnapshotRefs(item.Attachments)
 		switch item.Role {
 		case "assistant":
-			for _, fileID := range fileIDs {
-				if document, ok := newTurnDocument(byFileID[fileID], true, options); ok {
+			for _, ref := range refs {
+				if document, ok := newTurnDocument(turnAttachment(byFileID, ref), true, options); ok {
 					pendingFromAssistant = append(pendingFromAssistant, document)
 				}
 			}
 		case "user":
 			if historyIndex == lastUserIndex {
-				fileIDs = appendMissingFileIDs(fileIDs, currentIDs)
+				for _, id := range currentIDs {
+					refs = append(refs, attachmentSnapshotRef{FileID: id})
+				}
 			}
 			documents := pendingFromAssistant
 			pendingFromAssistant = make([]turnDocument, 0)
-			seen := make(map[string]struct{}, len(fileIDs))
-			for _, fileID := range fileIDs {
+			seen := make(map[string]struct{}, len(refs))
+			for _, ref := range refs {
+				fileID := strings.TrimSpace(ref.FileID)
 				if _, duplicated := seen[fileID]; duplicated {
 					continue
 				}
 				seen[fileID] = struct{}{}
-				if document, ok := newTurnDocument(byFileID[fileID], false, options); ok {
+				if document, ok := newTurnDocument(turnAttachment(byFileID, ref), false, options); ok {
 					documents = append(documents, document)
 				}
 			}
@@ -177,20 +180,13 @@ func placeTurnDocuments(history []llm.Message, domainMessages []model.Message, a
 	return placement
 }
 
-func appendMissingFileIDs(fileIDs []string, extra []string) []string {
-	result := append([]string(nil), fileIDs...)
-	seen := make(map[string]struct{}, len(result))
-	for _, fileID := range result {
-		seen[fileID] = struct{}{}
+// 同一对象可以跨轮复用。只按本轮快照恢复展示名，不替换已授权对象或 MIME。
+func turnAttachment(files map[string]AttachmentInput, ref attachmentSnapshotRef) AttachmentInput {
+	att := files[strings.TrimSpace(ref.FileID)]
+	if ref.FileName != "" {
+		att.FileName = snapshotFileName(ref.FileName)
 	}
-	for _, fileID := range extra {
-		if _, ok := seen[fileID]; ok {
-			continue
-		}
-		seen[fileID] = struct{}{}
-		result = append(result, fileID)
-	}
-	return result
+	return att
 }
 
 // newTurnDocument 按文件规划结果与路由选项决定该轮如何呈现文件。
