@@ -295,25 +295,24 @@ func buildBranchMessagePath(branch *messageBranchState, userMessage *model.Messa
 // 不可用的行。将拓扑与提示词可用性分离，可防止
 // 已取消或失败的祖先打断父链并静默
 // 丢弃其余有效历史。
-func buildModelContextMessages(branch *messageBranchState, userMessage *model.Message, branchReason string) []model.Message {
+func buildModelContextMessages(branch *messageBranchState, userMessage *model.Message) []model.Message {
 	messages := buildBranchMessagePath(branch, userMessage)
 	messages = recoverAssistantRetryUserStates(messages)
 	messages = filterBlockedMessages(messages)
-	if !strings.EqualFold(strings.TrimSpace(branchReason), "default") {
-		return messages
-	}
+	// 重试和编辑也只消费有效祖先。否则历史图片仍在消息快照中，
+	// 但失败轮次的文件不会进入 collectConversationFileIDs。
 	currentMessageID := uint(0)
-	if userMessage != nil {
+	if branch != nil && branch.ReuseUserMessage != nil {
+		currentMessageID = branch.ReuseUserMessage.ID
+	} else if userMessage != nil {
 		currentMessageID = userMessage.ID
 	}
-	return filterDefaultBranchContextMessages(messages, currentMessageID)
+	return filterBranchContextMessages(messages, currentMessageID)
 }
 
-// filterDefaultBranchContextMessages 排除失败、已取消及待处理的
-// 历史行，但不将其视为边界。新持久化的
-// 用户行在组装其模型请求期间仍处于待处理状态，因此
-// 会被显式保留，除非审核已将其移除。
-func filterDefaultBranchContextMessages(messages []model.Message, currentMessageID uint) []model.Message {
+// filterBranchContextMessages 不把无效历史作为边界；本轮新建或重试复用的用户行
+// 可能仍为 pending 或 error，除非审核已将其移除，否则必须保留。
+func filterBranchContextMessages(messages []model.Message, currentMessageID uint) []model.Message {
 	if len(messages) == 0 {
 		return messages
 	}
