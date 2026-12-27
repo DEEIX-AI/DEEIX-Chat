@@ -1457,8 +1457,8 @@ func geminiImageFromInteractionMap(item map[string]any) (portllm.GeneratedImage,
 	if strings.TrimSpace(strings.ToLower(getString(item["type"]))) != "image" {
 		return portllm.GeneratedImage{}, false
 	}
-	mimeType := strings.TrimSpace(getString(item["mime_type"]))
-	if mimeType != "" && !strings.HasPrefix(strings.ToLower(mimeType), "image/") {
+	mimeType := geminiBlobMIME(item)
+	if isGeminiSVG(mimeType) {
 		return portllm.GeneratedImage{}, false
 	}
 	if mimeType == "" {
