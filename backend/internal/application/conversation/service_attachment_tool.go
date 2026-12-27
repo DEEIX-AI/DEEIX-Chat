@@ -95,12 +95,16 @@ func offerAttachmentTool(input *llm.GenerateInput, route *channel.ResolvedRoute,
 	if len(formats) == 0 {
 		return nil
 	}
+	bodyHelp := "Full file body. Word/PDF: plain paragraphs, # headings. Slides: start each slide with # title, one point per line. Spreadsheet/CSV: comma-separated rows with header, no formulas. JSON: valid JSON. Code: plain text in txt. No markdown fences around the file."
+	if slices.Contains(formats, "svg") {
+		bodyHelp += " For diagrams use svg directly, not an HTML wrapper. Supply a complete static <svg xmlns=\"http://www.w3.org/2000/svg\"> with basic shapes, paths, text, presentation attributes and local markers only. No style elements or style attributes, scripts, links, external resources or embedded HTML."
+	}
 	schema, _ := json.Marshal(map[string]any{
 		"type": "object", "additionalProperties": false, "required": []string{"format", "title", "content"},
 		"properties": map[string]any{
 			"format":  map[string]any{"type": "string", "enum": formats},
 			"title":   map[string]string{"type": "string", "description": "Short descriptive filename without extension or path."},
-			"content": map[string]string{"type": "string", "description": "Full file body. Word/PDF: plain paragraphs, # headings. Slides: start each slide with # title, one point per line. Spreadsheet/CSV: comma-separated rows with header, no formulas. JSON: valid JSON. Code: plain text in txt. No markdown fences around the file."},
+			"content": map[string]string{"type": "string", "description": bodyHelp},
 		},
 	})
 	input.Tools = append(slices.Clone(input.Tools), llm.ToolDefinition{
@@ -131,11 +135,11 @@ func (a *attachmentTool) stage(call llm.ToolCall, runID string, nativeCount int)
 		RunID: runID, ToolCallID: strings.TrimSpace(call.ToolCallID), ToolName: attachmentToolName, ToolType: "function",
 	}
 	// Do not log the document body or duplicate it in the tool result.
-	name := a.render(call, nativeCount)
-	if name == "" {
+	name, reason := a.render(call, nativeCount)
+	if reason != "" {
 		a.failed = true
 		row.Status = "error"
-		row.ErrorJSON = "invalid or oversized attachment"
+		row.ErrorJSON = reason
 		return row
 	}
 	meta, _ := json.Marshal(map[string]string{"file": name})
@@ -146,46 +150,56 @@ func (a *attachmentTool) stage(call llm.ToolCall, runID string, nativeCount int)
 	return row
 }
 
-func (a *attachmentTool) render(call llm.ToolCall, nativeCount int) string {
-	if !a.handles(call) || len(call.ArgumentsJSON) > 2<<20 || !utf8.ValidString(call.ArgumentsJSON) || call.ErrorJSON != "" {
-		return ""
+// Keep diagnostics bounded and independent of filenames, bodies and provider errors.
+func (a *attachmentTool) render(call llm.ToolCall, nativeCount int) (name, reason string) {
+	if len(call.ArgumentsJSON) > 2<<20 {
+		return "", "attachment arguments too large"
+	}
+	if !a.handles(call) || !utf8.ValidString(call.ArgumentsJSON) || call.ErrorJSON != "" {
+		return "", "invalid attachment call"
 	}
 	switch call.Status {
 	case "", "requested", "completed", "success":
 	default:
-		return ""
+		return "", "incomplete attachment call"
 	}
 	args, err := decodeToolArgumentObject(call.ArgumentsJSON)
 	if err != nil || len(args) != 3 {
-		return ""
+		return "", "invalid attachment arguments"
 	}
 	format, _ := args["format"].(string)
 	title, _ := args["title"].(string)
 	content, _ := args["content"].(string)
-	if !slices.Contains(a.formats, format) || strings.TrimSpace(title) == "" || strings.ContainsRune(content, 0) {
-		return ""
+	if !slices.Contains(a.formats, format) {
+		return "", "attachment format not allowed"
 	}
-	name := strings.TrimSuffix(strings.TrimSpace(title), "."+format) + "." + format
+	name = strings.TrimSuffix(strings.TrimSpace(title), "."+format) + "." + format
 	if !generatedfile.ValidName(name) || strings.Contains(name, "..") {
-		return ""
+		return "", "invalid attachment filename"
+	}
+	if len(content) > generatedfile.MaxExportTextBytes {
+		return "", "attachment content too large"
 	}
 	for _, prev := range a.files {
 		if prev.name == name {
 			if prev.text == content {
-				return name
+				return name, ""
 			}
-			return ""
+			return "", "conflicting attachment filename"
 		}
 	}
 	if len(a.files)+nativeCount >= llm.MaxGeneratedFiles {
-		return ""
+		return "", "attachment count exceeded"
 	}
 	data, err := generatedfile.Export(format, content)
-	if err != nil || generatedfile.MIME(name, data) == "" {
-		return ""
+	if err != nil {
+		return "", "attachment export failed"
+	}
+	if generatedfile.MIME(name, data) == "" {
+		return "", "attachment content does not match format"
 	}
 	a.files = append(a.files, localAttachment{name: name, data: data, text: content})
-	return name
+	return name, ""
 }
 
 // File-only calls already contain the final answer. Mixed batches still

@@ -132,6 +132,77 @@ func TestTerminalAttachmentPersistsWithoutText(t *testing.T) {
 	}
 }
 
+func TestSourceAttachmentRoundTrip(t *testing.T) {
+	for format, content := range map[string]string{
+		"txt": "<!doctype html>\n<html><body>sample</body></html>\n",
+		"svg": `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 30"><text x="10" y="20">图表</text></svg>`,
+	} {
+		t.Run(format, func(t *testing.T) {
+			cfg := config.NewRuntime(config.Config{FileAllowedMIMETypes: "text/plain"})
+			upload := appupload.NewServiceWithRuntime(cfg, &wordUploadRepo{}, nil, appupload.Hooks{}, appupload.ErrorSet{}, "test")
+			upload.SetObjectStoreProvider(&conversationTestStoreProvider{store: objectstorage.NewLocal(t.TempDir())})
+			repo := &mediaImageResultRepository{}
+			svc := &Service{uploadSvc: upload, repo: repo, cfg: cfg}
+			var in llm.GenerateInput
+			route := &channel.ResolvedRoute{Protocol: llm.AdapterOpenAIResponses}
+			tool := offerAttachmentTool(&in, route, "text/plain", fileToolOn)
+			if tool == nil || !slices.Contains(tool.formats, format) {
+				t.Fatalf("%s not offered", format)
+			}
+			args, err := json.Marshal(map[string]string{"format": format, "title": "diagram." + format, "content": content})
+			if err != nil {
+				t.Fatal(err)
+			}
+			output := &llm.GenerateOutput{ToolCalls: []llm.ToolCall{{ToolName: attachmentToolName, ArgumentsJSON: string(args)}}}
+			rows := tool.terminal(output, "run", 1, 0)
+			if len(rows) != 1 || rows[0].Status != "requested" {
+				t.Fatalf("stage: %+v", rows)
+			}
+			msg := &model.Message{ID: 3}
+			ok, err := svc.persistAssistantArtifactsIfPresent(t.Context(), persistMessageGenerationInput{
+				SendInput: SendMessageInput{UserID: 1, ConversationID: 11}, AssistantMessage: msg, UserMessage: &model.Message{ID: 2},
+				AttachmentTool: tool, ToolCallRows: rows,
+			})
+			if !ok || err != nil || len(repo.attachments) != 1 || msg.ErrorCode != "" || rows[0].Status != "success" {
+				t.Fatalf("persist: %v %s %+v", err, msg.ErrorCode, rows)
+			}
+			a := repo.attachments[0]
+			if a.Kind != "file" || a.MimeType != "text/plain" || a.FileName != "diagram."+format {
+				t.Fatal("source was not stored as a text attachment")
+			}
+			file, err := upload.OpenFileContent(t.Context(), 1, a.FileID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer file.Reader.Close()
+			if data, err := io.ReadAll(file.Reader); err != nil || string(data) != content || file.ContentType != "text/plain" {
+				t.Fatal("download changed source or type")
+			}
+			if _, err := upload.OpenFileContent(t.Context(), 2, a.FileID); err == nil {
+				t.Fatal("cross-user read")
+			}
+		})
+	}
+}
+
+func TestAttachmentRejectionDoesNotEchoSource(t *testing.T) {
+	for _, tc := range []struct{ format, content, reason string }{
+		{"html", "private", "attachment format not allowed"},
+		{"svg", `<svg xmlns="http://www.w3.org/2000/svg"><script>private</script></svg>`, "attachment content does not match format"},
+		{"txt", strings.Repeat("x", 1<<20+1), "attachment content too large"},
+	} {
+		a := &attachmentTool{formats: []string{"txt", "svg"}}
+		args, err := json.Marshal(map[string]string{"format": tc.format, "title": "private", "content": tc.content})
+		if err != nil {
+			t.Fatal(err)
+		}
+		row := a.stage(llm.ToolCall{ToolName: attachmentToolName, ArgumentsJSON: string(args)}, "run", 0)
+		if !a.failed || len(a.files) != 0 || row.Status != "error" || row.ErrorJSON != tc.reason || row.InputJSON != "" || row.OutputJSON != "" {
+			t.Fatalf("unexpected rejection for %s", tc.format)
+		}
+	}
+}
+
 func TestAttachmentValidationAndBudget(t *testing.T) {
 	good := llm.ToolCall{ToolName: attachmentToolName, ArgumentsJSON: `{"format":"txt","title":"test","content":"ok"}`}
 	for _, raw := range []string{

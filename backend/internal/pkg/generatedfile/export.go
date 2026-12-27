@@ -13,11 +13,17 @@ import (
 	"github.com/xuri/excelize/v2"
 )
 
+const MaxExportTextBytes = 1 << 20
+
 // ExportFormats omits any destination disallowed by the site upload policy.
 func ExportFormats(allowed map[string]struct{}) []string {
 	var result []string
-	for _, format := range []string{"docx", "xlsx", "pdf", "pptx", "csv", "txt", "md", "json"} {
-		if _, ok := allowed[formats["."+format]]; ok || len(allowed) == 0 {
+	for _, format := range []string{"docx", "xlsx", "pdf", "pptx", "csv", "txt", "md", "json", "svg"} {
+		mimeType := formats["."+format]
+		if format == "svg" {
+			mimeType = "text/plain" // Same policy as SVG uploads and downloads.
+		}
+		if _, ok := allowed[mimeType]; ok || len(allowed) == 0 {
 			result = append(result, format)
 		}
 	}
@@ -27,7 +33,7 @@ func ExportFormats(allowed map[string]struct{}) []string {
 // Export accepts the complete file body supplied to the tool. In particular,
 // whitespace and fences in a text file are data, not chat formatting.
 func Export(format, text string) ([]byte, error) {
-	if len(text) > 1<<20 || !utf8.ValidString(text) || strings.TrimSpace(text) == "" || strings.ContainsRune(text, 0) {
+	if len(text) > MaxExportTextBytes || !utf8.ValidString(text) || strings.TrimSpace(text) == "" || strings.ContainsRune(text, 0) {
 		return nil, errors.New("invalid export text")
 	}
 	switch format {
@@ -41,7 +47,7 @@ func Export(format, text string) ([]byte, error) {
 		return exportWorkbook(text)
 	case "csv":
 		return exportCSV(text)
-	case "txt", "md", "json":
+	case "txt", "md", "json", "svg":
 		return []byte(text), nil
 	default:
 		return nil, errors.New("unknown export format")

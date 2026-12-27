@@ -93,7 +93,7 @@ backend/
 - **模型能力**：在能力 JSON 顶层设置 `"autoCreateFiles": true` 可仅为指定模型默认开启；省略时跟随站点设置。`"autoCreateFiles": false` 或 `"functionCalling": false` 则禁止该模型使用内置文件工具，用户不能覆盖。按实际选中的协议和模型判断，故障转移后重新检查。
 - **用户偏好**：「设置 → 聊天 → 文件处理 → 按需生成附件」（`chat.auto_create_files`）可选跟随默认设置（`default`）、允许时开启（`true`）或关闭（`false`）。显式选择优先于模型和站点默认值。临时对话、禁止参数透传、禁用工具、工具预算耗尽或无可用文件类型时不提供此工具。
 
-支持 DOCX、XLSX、PDF、PPTX、CSV、TXT、Markdown 和 JSON。仅向模型提供上传白名单允许的格式，例如 PPTX 需允许 `application/vnd.openxmlformats-officedocument.presentationml.presentation`。每份正文最多 1 MiB；PDF、PPTX 最多 100 页。PDF 使用阅读器提供的字体，无法编码非 BMP 字符。与原生工具生成的文件共用上述数量、大小、存储和处理限制。
+支持 DOCX、XLSX、PDF、PPTX、CSV、TXT、Markdown、JSON 和静态 SVG。仅向模型提供上传白名单允许的格式，例如 SVG 与 TXT 需允许 `text/plain`，PPTX 需允许 `application/vnd.openxmlformats-officedocument.presentationml.presentation`。每份正文最多 1 MiB；PDF、PPTX 最多 100 页。PDF 使用阅读器提供的字体，无法编码非 BMP 字符。与原生工具生成的文件共用上述数量、大小、存储和处理限制。
 
 需要计算或执行代码时，请另行在相应模型的原生工具设置中允许并按需设为默认开启，仍遵循用户的工具选择和上游计费规则。
 
