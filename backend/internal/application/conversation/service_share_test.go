@@ -4,9 +4,13 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 
+	appupload "github.com/DEEIX-AI/DEEIX-Chat/backend/internal/application/upload"
 	model "github.com/DEEIX-AI/DEEIX-Chat/backend/internal/domain/conversation"
+	"github.com/DEEIX-AI/DEEIX-Chat/backend/internal/infra/config"
+	"github.com/DEEIX-AI/DEEIX-Chat/backend/internal/infra/objectstorage"
 	"github.com/DEEIX-AI/DEEIX-Chat/backend/internal/repository"
 )
 
@@ -16,14 +20,10 @@ func TestSharedMessagesIncludeFileUsesSnapshotAttachments(t *testing.T) {
 		{ID: 2, PublicID: "a1", ParentPublicID: "u1", Role: "assistant", Attachments: `[{"file_id":"file_b"}]`},
 	}
 
-	if !sharedMessagesIncludeFile(messages, "file_a") {
-		t.Fatal("expected file_a to be included")
-	}
-	if !sharedMessagesIncludeFile(messages, "file_b") {
-		t.Fatal("expected file_b to be included")
-	}
-	if sharedMessagesIncludeFile(messages, "file_c") {
-		t.Fatal("did not expect file_c to be included")
+	ids, names := sharedAttachmentFiles(messages)
+	if !reflect.DeepEqual(ids, []string{"file_a", "file_b"}) ||
+		!reflect.DeepEqual(names, map[string]string{"file_a": "attachment", "file_b": "attachment"}) {
+		t.Fatalf("unexpected legacy attachment scope: %v %v", ids, names)
 	}
 }
 
@@ -169,5 +169,74 @@ func TestCloneSharedMessagePreservesReasoningContent(t *testing.T) {
 	}
 	if len(repo.created) != 1 || repo.created[0].ReasoningContent != "历史推理内容" {
 		t.Fatalf("persisted row lost reasoning content: %#v", repo.created)
+	}
+}
+
+type sharedFileSnapshotRepo struct {
+	repository.ConversationRepository
+	messages []model.Message
+	source   model.FileObject
+	cloned   model.FileObject
+}
+
+func (r *sharedFileSnapshotRepo) GetActiveConversationShareByShareID(context.Context, string) (*model.ConversationShare, *model.Conversation, error) {
+	return &model.ConversationShare{UserID: r.source.UserID, MessageIDsJSON: `["m"]`}, &model.Conversation{ID: 1}, nil
+}
+
+func (r *sharedFileSnapshotRepo) ListMessagesForShare(context.Context, uint, []string) ([]model.Message, error) {
+	return r.messages, nil
+}
+
+func (r *sharedFileSnapshotRepo) GetActiveFileObjectByID(_ context.Context, uid uint, id string) (*model.FileObject, error) {
+	if uid != r.source.UserID || id != r.source.FileID {
+		return nil, repository.ErrFileNotFound
+	}
+	return &r.source, nil
+}
+
+func (r *sharedFileSnapshotRepo) CreateFileObjectAndConsumeQuota(_ context.Context, file *model.FileObject, _ int64) (*model.StorageQuota, error) {
+	r.cloned = *file
+	return &model.StorageQuota{}, nil
+}
+
+func (*sharedFileSnapshotRepo) CloneFileObjectProcessingState(context.Context, uint, uint, uint) error {
+	return nil
+}
+
+func TestSharedDownloadAndCloneUseSnapshotName(t *testing.T) {
+	ctx := t.Context()
+	store := objectstorage.NewLocal(t.TempDir())
+	if _, err := store.Put(ctx, "example.txt", strings.NewReader("a,b"), objectstorage.PutOptions{ContentType: "text/plain"}); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.NewRuntime(config.Config{})
+	repo := &sharedFileSnapshotRepo{source: model.FileObject{FileID: "same", UserID: 1, FileName: "original.txt", MimeType: "text/plain", StoragePath: "example.txt"}}
+	upload := appupload.NewServiceWithRuntime(cfg, mediaImageResultUploadRepository{source: repo.source}, nil, appupload.Hooks{}, appupload.ErrorSet{}, "test")
+	upload.SetObjectStoreProvider(&conversationTestStoreProvider{store: store})
+	svc := &Service{cfg: cfg, repo: repo, uploadSvc: upload}
+	for _, tc := range []struct{ raw, want string }{
+		{`[{"file_id":"same","file_name":"report.csv","mime_type":"text/html"}]`, "report.csv"},
+		{`[{"file_id":"same","file_name":"a.txt"},{"file_id":"same","file_name":"b.txt"}]`, "attachment"},
+		{`[{"file_id":"same","file_name":"../a.txt"}]`, "attachment"},
+		{`[{"file_id":"same"}]`, "attachment"},
+	} {
+		repo.messages = []model.Message{{PublicID: "m", Role: "assistant", Attachments: tc.raw}}
+		content, err := svc.OpenSharedConversationFileContent(ctx, "share", "same")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = content.Reader.Close()
+		if content.File.FileName != tc.want || content.ContentType != "text/plain" {
+			t.Fatalf("download: %q %q", content.File.FileName, content.ContentType)
+		}
+		if _, err := svc.OpenSharedConversationFileContent(ctx, "share", "not-shared"); !errors.Is(err, ErrFileNotFound) {
+			t.Fatalf("missing file: %v", err)
+		}
+		if _, err := svc.cloneSharedFiles(ctx, 1, 2, repo.messages); err != nil {
+			t.Fatal(err)
+		}
+		if repo.cloned.FileName != tc.want || repo.cloned.MimeType != "text/plain" || repo.cloned.UserID != 2 || repo.source.FileName != "original.txt" {
+			t.Fatalf("clone: %#v", repo.cloned)
+		}
 	}
 }

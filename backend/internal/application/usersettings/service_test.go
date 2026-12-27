@@ -63,6 +63,25 @@ func TestDefaultMCPToolIDsSettingIsAllowed(t *testing.T) {
 	}
 }
 
+func TestAutoCreateFilesInheritsModelDefault(t *testing.T) {
+	t.Parallel()
+
+	const key = "chat.auto_create_files"
+	if got := allowedKeys[key]; got != "default" {
+		t.Fatalf("expected model default for %s, got %q", key, got)
+	}
+	for _, value := range []string{"true", "false", "default"} {
+		if err := validateValue(key, value); err != nil {
+			t.Fatalf("expected %s=%s to be accepted, got %v", key, value, err)
+		}
+	}
+	for _, value := range []string{"", "auto", "TRUE", "1"} {
+		if err := validateValue(key, value); !errors.Is(err, ErrInvalidSettingValue) {
+			t.Fatalf("expected %s=%q to be rejected, got %v", key, value, err)
+		}
+	}
+}
+
 func TestContentWidthSettingIsAllowed(t *testing.T) {
 	t.Parallel()
 

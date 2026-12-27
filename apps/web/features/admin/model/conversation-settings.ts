@@ -16,6 +16,7 @@ export type ConversationSettingsField = {
     | "conversation_task_model"
     | "default_system_prompt"
     | "ui_components_enabled"
+    | "auto_create_files_default"
     | "process_trace_enabled"
     | "conversation_title_prompt"
     | "conversation_labels_prompt"
@@ -308,6 +309,14 @@ export function buildConversationSettingsFields(t: ConversationSettingsTranslato
       key: "ui_components_enabled",
       label: t("fields.uiComponentsEnabled.label"),
       description: t("fields.uiComponentsEnabled.description"),
+      type: "bool",
+    },
+    {
+      section: "conversation",
+      namespace: "chat",
+      key: "auto_create_files_default",
+      label: t("fields.autoCreateFilesDefault.label"),
+      description: t("fields.autoCreateFilesDefault.description"),
       type: "bool",
     },
     {

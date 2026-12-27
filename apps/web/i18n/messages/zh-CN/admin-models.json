@@ -553,7 +553,7 @@
       "defaultsDescription": "defaultOptions 是该模型每次请求的基础参数，用户控件的选择会在此基础上合并。",
       "controlsDescription": "optionControls 是旧版参数控件：select、boolean、number 会自动转换为用户控件（按 path 写入所选值）；text 控件只在管理员的高级参数弹窗中出现。新配置建议使用「用户控件」中的 controls。",
       "toolsDescription": "nativeTools 定义当前模型允许使用的厂商官方原生工具，protocols 指定适用协议；请求时系统只会使用与当前协议匹配的工具定义。",
-      "toolsAutoDescription": "用户侧手写 options.tools 时，只会保留管理员允许的官方工具；已允许工具的子参数会透传，未知工具和 MCP/function tool 不会通过 JSON 注入。",
+      "toolsAutoDescription": "用户侧手写 options.tools 时，只会保留管理员允许的官方工具；已允许工具的子参数会透传，未知工具和 MCP/function tool 不会通过 JSON 注入。内置文件工具由能力 JSON 顶层的 autoCreateFiles 单独控制：true 默认开启，false 禁用，省略则跟随站点设置。functionCalling 为 false 时不可用。",
       "userControlsDescription": "controls 定义用户在对话输入框里能操作的按钮。管理员为每个选项写好参数片段（patch），用户只选择选项，不能提交任意参数，因此不再需要参数过滤规则。patch 按对象深度合并进 defaultOptions，值为 null 表示删除该参数；patches 可按协议分别写（anthropic_messages、openai_responses 等），路由切换协议时自动选用对应片段。",
       "userControlsFields": "字段：id（唯一，用户的选择与固定位置按 id 记忆）；type 为 select / toggle / number；kind 为 reasoning 时表示思考强度控件，不写 options 则只调整展示、档位由推理能力提供；placement 为 toolbar（默认显示在输入框）或 menu（收在「…」菜单），用户可自行固定，最多 6 个；default、locked（固定为默认值）、hidden（不展示但默认值生效）、protocols（只在指定协议生效）。number 需要 path，可设 min / max / step / integer。patch 不能写入 model、messages、stream、api_key、headers、tools 等系统字段，保存时会被拒绝。旧的 optionControls 中 select、boolean、number 控件会自动转换为用户控件。",
       "userControlsIcons": "icon 可选：{icons}。未填写或名称无效时按类型显示通用图标。",

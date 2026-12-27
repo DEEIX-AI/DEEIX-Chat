@@ -424,6 +424,7 @@
       "videoSavingArtifact": "正在保存视频"
     },
     "generationInterrupted": "生成中断",
+    "generatedFileSaveFailed": "有附件未能保存，请检查文件格式、大小限制和剩余存储空间。",
     "sendFailed": "发送失败",
     "queuedParentFailed": "排队消息已取消",
     "queuedParentFailedDescription": "上一条消息未成功完成，依赖它的排队消息已取消。",

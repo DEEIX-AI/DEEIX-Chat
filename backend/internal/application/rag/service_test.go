@@ -118,6 +118,12 @@ func TestBuildRAGCacheKeyTracksFileRevisionAndIgnoresOrder(t *testing.T) {
 		t.Fatal("cache key did not change after file metadata revision")
 	}
 
+	renamed := append([]domainconversation.FileObject(nil), files...)
+	renamed[0].FileName = "report.csv"
+	if buildRAGCacheKey(7, "query", files, cfg) == buildRAGCacheKey(7, "query", renamed, cfg) {
+		t.Fatal("cache key did not change for a different attachment name")
+	}
+
 	hybrid := cfg
 	hybrid.RAGHybridEnabled = true
 	if buildRAGCacheKey(7, "query", files, cfg) == buildRAGCacheKey(7, "query", files, hybrid) {

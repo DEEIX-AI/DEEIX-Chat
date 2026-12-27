@@ -783,6 +783,8 @@ func parseGeminiResponse(body []byte) (*portllm.GenerateOutput, error) {
 		GeneratedImages:     extractGeminiGeneratedImages(parsed, text),
 		RawJSON:             string(body),
 	}
+	var files geminiFileState
+	files.collect(result, parsed)
 	return result, nil
 }
 
@@ -1062,7 +1064,7 @@ func parseGeminiCodeExecutionServerToolCalls(candidate map[string]any, candidate
 			})
 			continue
 		}
-		executionResult := asMap(part["codeExecutionResult"])
+		executionResult := geminiExecutionResult(part)
 		if len(executionResult) == 0 {
 			continue
 		}
@@ -1315,6 +1317,7 @@ func consumeGeminiStream(
 	scanner.Buffer(make([]byte, 0, 64*1024), maxUpstreamBodyBytes)
 
 	var dataLines []string
+	var files geminiFileState
 
 	flush := func() error {
 		data := strings.Join(dataLines, "\n")
@@ -1330,6 +1333,7 @@ func consumeGeminiStream(
 		if err := parseStreamUpstreamError(parsed, data); err != nil {
 			return err
 		}
+		files.collect(result, parsed)
 		return applyGeminiStreamChunk(parsed, result, onEvent)
 	}
 
