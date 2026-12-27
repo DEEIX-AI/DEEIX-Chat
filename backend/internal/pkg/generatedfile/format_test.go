@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"strings"
 	"testing"
 )
 
@@ -22,6 +23,40 @@ func TestGeneratedFileValidation(t *testing.T) {
 	}
 	if InlineName("", "text/plain;charset=utf-8", 2) != "result-2.txt" || InlineName("a.txt", "application/pdf", 1) != "" || InlineName("../x", "text/csv", 1) != "" {
 		t.Fatal("inline filename policy")
+	}
+}
+
+func TestGeneratedSourceIsDownloadableText(t *testing.T) {
+	for _, body := range []string{"<!doctype html><html><body>example</body></html>", `<?xml version="1.0"?><root/>`} {
+		if MIME("source.txt", []byte(body)) != "text/plain" || MIME("source.html", []byte(body)) != "" {
+			t.Fatal("source must stay a plain text attachment")
+		}
+	}
+	for _, body := range []string{"%PDF-1.4\n%%EOF", "GIF89a", "a\x00b", "a\xffb"} {
+		if MIME("source.txt", []byte(body)) != "" {
+			t.Fatal("invalid text accepted")
+		}
+	}
+}
+
+func TestStaticSVGDownload(t *testing.T) {
+	const root = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100">`
+	const body = `<defs><marker id="arrow"><path d="M0 0L9 4L0 8Z"/></marker></defs><line x1="0" x2="80" marker-end="url(#arrow)"/><text x="5" y="20">A &amp; B</text>`
+	name := InlineName("", "image/svg+xml; charset=utf-8", 1)
+	if name != "result-1.svg" || MIME(name, []byte(`<?xml version="1.0"?>`+root+body+"</svg>")) != "text/plain" {
+		t.Fatal("static diagram should download as source")
+	}
+	for _, raw := range []string{
+		root + body, root + body + "</svg>trailing", strings.Repeat(root+body+"</svg>", 2),
+		`<!DOCTYPE svg>` + root + body + "</svg>", `<?xml-stylesheet href="a"?>` + root + body + "</svg>",
+		root + `<script/></svg>`, root + `<foreignObject/></svg>`, root + `<path onload="x"/></svg>`,
+		root + `<path fill="url(https://example.invalid/)"/></svg>`, root + `<image href="x"/></svg>`,
+		root + `<text style="color:red">x</text></svg>`, root + `<animate/></svg>`,
+		root + strings.Repeat("<g>", 65) + strings.Repeat("</g>", 65) + "</svg>",
+	} {
+		if MIME(name, []byte(raw)) != "" {
+			t.Fatal("invalid or active SVG accepted")
+		}
 	}
 }
 

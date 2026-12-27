@@ -104,7 +104,7 @@ func TestLoadMessageBranchContextReadsRootWithoutSnapshot(t *testing.T) {
 	}
 }
 
-func TestFilterDefaultBranchContextKeepsHistoryAfterSuccessfulAssistantRetry(t *testing.T) {
+func TestFilterBranchContextKeepsHistoryAfterSuccessfulAssistantRetry(t *testing.T) {
 	rootUserID := uint(1)
 	rootAssistantID := uint(2)
 	failedUserID := uint(3)
@@ -125,7 +125,7 @@ func TestFilterDefaultBranchContextKeepsHistoryAfterSuccessfulAssistantRetry(t *
 		{ID: retryAssistantID, PublicID: "msg_retry_assistant", ParentMessageID: &failedUserID, SourceMessageID: &failedAssistantID, Role: "assistant", BranchReason: "retry", Status: "success"},
 	}
 
-	normalized := filterDefaultBranchContextMessages(recoverAssistantRetryUserStates(ancestors), 0)
+	normalized := filterBranchContextMessages(recoverAssistantRetryUserStates(ancestors), 0)
 
 	if len(normalized) != len(ancestors) {
 		t.Fatalf("expected complete history after successful retry, got %#v", normalized)
@@ -185,7 +185,7 @@ func TestRecoverAssistantRetryUserStatesRestoresExpandedContext(t *testing.T) {
 	}
 }
 
-func TestFilterDefaultBranchContextDoesNotRecoverFailedRetry(t *testing.T) {
+func TestFilterBranchContextDoesNotRecoverFailedRetry(t *testing.T) {
 	rootUserID := uint(1)
 	rootAssistantID := uint(2)
 	failedUserID := uint(3)
@@ -197,7 +197,7 @@ func TestFilterDefaultBranchContextDoesNotRecoverFailedRetry(t *testing.T) {
 		{ID: 4, PublicID: "msg_failed_retry", ParentMessageID: &failedUserID, SourceMessageID: &failedAssistantID, Role: "assistant", BranchReason: "retry", Status: "error"},
 	}
 
-	normalized := filterDefaultBranchContextMessages(recoverAssistantRetryUserStates(ancestors), 0)
+	normalized := filterBranchContextMessages(recoverAssistantRetryUserStates(ancestors), 0)
 
 	if len(normalized) != 2 || normalized[0].ID != rootUserID || normalized[1].ID != rootAssistantID {
 		t.Fatalf("expected failed retry tail removed from context, got %#v", normalized)
@@ -263,7 +263,7 @@ func TestIsRecoveredAssistantRetryUserRequiresGenuineUsableRetry(t *testing.T) {
 	}
 }
 
-func TestFilterDefaultBranchContextSkipsFailedTail(t *testing.T) {
+func TestFilterBranchContextSkipsFailedTail(t *testing.T) {
 	rootID := uint(1)
 	assistantID := uint(2)
 	ancestors := []model.Message{
@@ -272,14 +272,14 @@ func TestFilterDefaultBranchContextSkipsFailedTail(t *testing.T) {
 		{ID: 3, PublicID: "msg_failed_assistant", ParentMessageID: &assistantID, Role: "assistant", Status: "error"},
 	}
 
-	normalized := filterDefaultBranchContextMessages(ancestors, 0)
+	normalized := filterBranchContextMessages(ancestors, 0)
 
 	if len(normalized) != 2 || normalized[0].ID != rootID || normalized[1].ID != assistantID {
 		t.Fatalf("expected failed tail removed from context, got %#v", normalized)
 	}
 }
 
-func TestFilterDefaultBranchContextPreservesHistoryAcrossFailedMiddle(t *testing.T) {
+func TestFilterBranchContextPreservesHistoryAcrossFailedMiddle(t *testing.T) {
 	firstUserID := uint(1)
 	failedAssistantID := uint(2)
 	recoveredUserID := uint(3)
@@ -291,20 +291,20 @@ func TestFilterDefaultBranchContextPreservesHistoryAcrossFailedMiddle(t *testing
 		{ID: recoveredAssistantID, PublicID: "msg_recovered_assistant", ParentMessageID: &recoveredUserID, Role: "assistant", Status: "success"},
 	}
 
-	normalized := filterDefaultBranchContextMessages(ancestors, 0)
+	normalized := filterBranchContextMessages(ancestors, 0)
 
 	if len(normalized) != 3 || normalized[0].ID != firstUserID || normalized[1].ID != recoveredUserID || normalized[2].ID != recoveredAssistantID {
 		t.Fatalf("expected valid history on both sides of failed middle, got %#v", normalized)
 	}
 }
 
-func TestFilterDefaultBranchContextReturnsEmptyForOnlyFailedMessages(t *testing.T) {
+func TestFilterBranchContextReturnsEmptyForOnlyFailedMessages(t *testing.T) {
 	ancestors := []model.Message{
 		{ID: 1, PublicID: "msg_failed_user", Role: "user", Status: "error"},
 		{ID: 2, PublicID: "msg_failed_assistant", Role: "assistant", Status: "error"},
 	}
 
-	normalized := filterDefaultBranchContextMessages(ancestors, 0)
+	normalized := filterBranchContextMessages(ancestors, 0)
 
 	if len(normalized) != 0 {
 		t.Fatalf("expected empty context, got %#v", normalized)
@@ -383,6 +383,39 @@ func TestBuildBranchMessagePathReusesExistingUserForAssistantRetry(t *testing.T)
 	}
 }
 
+func TestBranchContextExcludesFailedImagesButKeepsCurrentTurn(t *testing.T) {
+	const old = `[{"file_id":"old","kind":"image"}]`
+	const current = `[{"file_id":"current","kind":"image"}]`
+	first, failed, reply := uint(1), uint(2), uint(3)
+	for _, tc := range []struct {
+		reason string
+		reuse  bool
+	}{
+		{"default", false}, {"edit", false}, {"retry", false}, {"retry", true},
+	} {
+		branch := &messageBranchState{ExistingMessages: []model.Message{
+			{ID: first, Role: "user", Status: "success", Attachments: old},
+			{ID: failed, ParentMessageID: &first, Role: "user", Status: "error", Attachments: `[{"file_id":"old","kind":"image"},{"file_id":"failed","kind":"image"}]`},
+			{ID: reply, ParentMessageID: &failed, Role: "assistant", Status: "error"},
+		}}
+		user := &model.Message{ID: 4, ParentMessageID: &reply, Role: "user", Status: "pending", BranchReason: tc.reason, Attachments: current}
+		if tc.reuse {
+			user.Status = "error"
+			branch.ExistingMessages = append(branch.ExistingMessages, *user)
+			branch.ReuseUserMessage = user
+		}
+		path := buildModelContextMessages(branch, user)
+		if len(path) != 2 || path[0].ID != first || path[1].ID != user.ID {
+			t.Fatalf("%+v: expected successful ancestor and current user only, got %+v", tc, path)
+		}
+		ids := collectConversationFileIDs(path, parseAttachmentSnapshotFileIDs(user.Attachments))
+		refs := conversationImageRefs(path, []AttachmentInput{{FileID: "current", Current: true}}, 10)
+		if len(ids) != 2 || ids[0] != "old" || ids[1] != "current" || len(refs) != 1 || refs[0].fileID != "old" || refs[0].messageIndex != 0 {
+			t.Fatalf("%+v: inconsistent attachments: ids=%v refs=%v", tc, ids, refs)
+		}
+	}
+}
+
 func TestCanceledAssistantDoesNotTruncatePriorDefaultContext(t *testing.T) {
 	rootUserID := uint(1)
 	rootAssistantID := uint(2)
@@ -410,7 +443,7 @@ func TestCanceledAssistantDoesNotTruncatePriorDefaultContext(t *testing.T) {
 		Status:          "pending",
 		Content:         "continue with the original context",
 	}
-	path := buildModelContextMessages(branch, currentUser, "default")
+	path := buildModelContextMessages(branch, currentUser)
 
 	if len(path) != 4 {
 		t.Fatalf("expected prior successful history and current user after filtering canceled assistant, got %#v", path)

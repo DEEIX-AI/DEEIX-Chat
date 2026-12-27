@@ -77,7 +77,9 @@ backend/
 
 - OpenAI Responses：自动容器执行成功后，使用同一容器的文件引用和内容接口。
 - Anthropic Messages：执行成功后，使用 Files API 验证文件可下载并取得内容。
-- Google Generate Content / Gemini Interactions：只处理执行成功后的内联文档。图片仍走原有图片处理流程。
+- Google Generate Content / Gemini Interactions：只处理执行成功后的内联文档。位图仍走原有图片处理流程。
+
+静态 SVG 图表（最多 1 MiB，使用 SVG 命名空间、基础图形、文本和本地标记，不含脚本、样式表或外部资源）以 `.svg` 文件下载。SVG 与含 HTML/XML 源码的 `.txt` 均按 `text/plain` 附件处理，不作为网页或内联图片渲染。重新生成和编辑时与普通发送一样跳过失败轮次，仍校验本轮及有效历史的文件引用。
 
 管理员可在模型的原生工具设置中配置可用性和默认启用状态。网关须转发相应的工具事件和文件接口；远程下载仅访问原渠道，不跟随重定向。文件使用现有上传、用户配额和处理流程，包括站点配置的提取引擎。跨消息复用内容时保留各消息的附件名。
 

@@ -24,6 +24,7 @@ const (
 )
 
 var formats = map[string]string{
+	".svg":  "image/svg+xml",
 	".docx": WordMIME, ".xlsx": workbookMIME, ".pptx": presentationMIME,
 	".pdf": "application/pdf", ".csv": "text/csv", ".txt": "text/plain", ".md": "text/markdown",
 	".json": "application/json", ".png": "image/png", ".jpg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp",
@@ -76,6 +77,13 @@ func MIME(name string, data []byte) string {
 	ext := extension(name)
 	t := formats[ext]
 	switch ext {
+	case ".svg":
+		// Like uploaded SVG, keep the extension for download but never send
+		// it to the image renderer or serve it as an active document.
+		if !staticSVG(data) {
+			return ""
+		}
+		return "text/plain"
 	case ".docx", ".xlsx", ".pptx":
 		if !validOffice(data, ext) {
 			return ""
@@ -93,7 +101,13 @@ func MIME(name string, data []byte) string {
 			return ""
 		}
 	default:
-		if !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 || !strings.HasPrefix(http.DetectContentType(data), "text/plain") {
+		if !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
+			return ""
+		}
+		// Source code in a .txt file may sniff as HTML/XML. Keep the declared
+		// text/plain download; never expose the sniffed type to the browser.
+		detected, _, _ := strings.Cut(http.DetectContentType(data), ";")
+		if detected != "text/plain" && !(ext == ".txt" && (detected == "text/html" || detected == "text/xml")) {
 			return ""
 		}
 	}

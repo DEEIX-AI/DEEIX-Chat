@@ -336,14 +336,11 @@ func extractGeminiGeneratedImages(parsed map[string]any, revisedPrompt string) [
 			if b64 == "" {
 				continue
 			}
-			mimeType := strings.TrimSpace(getString(inlineData["mimeType"]))
-			if mimeType == "" {
-				mimeType = strings.TrimSpace(getString(inlineData["mime_type"]))
-			}
+			mimeType := geminiBlobMIME(inlineData)
 			if mimeType == "" {
 				mimeType = "image/png"
 			}
-			if !strings.HasPrefix(strings.ToLower(mimeType), "image/") {
+			if !strings.HasPrefix(strings.ToLower(mimeType), "image/") || isGeminiSVG(mimeType) {
 				continue // 非图片由代码执行附件路径处理，不得送入图片解码器。
 			}
 			images = append(images, portllm.GeneratedImage{

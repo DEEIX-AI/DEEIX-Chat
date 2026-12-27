@@ -141,16 +141,27 @@ func geminiExecutionResult(part map[string]any) map[string]any {
 	return asMap(part["code_execution_result"])
 }
 
+func geminiBlobMIME(blob map[string]any) string {
+	if t := strings.TrimSpace(getString(blob["mimeType"])); t != "" {
+		return t
+	}
+	return strings.TrimSpace(getString(blob["mime_type"]))
+}
+
+// SVG is a source document, not an inline bitmap. Only collect it after
+// successful execution; downstream file validation still checks the bytes.
+func isGeminiSVG(mimeType string) bool {
+	t, _, _ := strings.Cut(mimeType, ";")
+	return strings.EqualFold(strings.TrimSpace(t), "image/svg+xml")
+}
+
 func collectGeminiBlob(out *portllm.GenerateOutput, blob map[string]any) {
 	encoded, ok := blob["data"].(string)
 	if !ok || encoded == "" {
 		return
 	}
-	mimeType := strings.ToLower(strings.TrimSpace(getString(blob["mimeType"])))
-	if mimeType == "" {
-		mimeType = strings.ToLower(strings.TrimSpace(getString(blob["mime_type"])))
-	}
-	if mimeType == "" || strings.HasPrefix(mimeType, "image/") {
+	mimeType := strings.ToLower(geminiBlobMIME(blob))
+	if mimeType == "" || strings.HasPrefix(mimeType, "image/") && !isGeminiSVG(mimeType) {
 		return
 	}
 	name := getString(blob["displayName"])
@@ -220,7 +231,7 @@ func (s *interactionFileState) collect(parsed map[string]any, eventType string, 
 }
 
 func collectInteractionFile(out *portllm.GenerateOutput, item map[string]any) {
-	if item["type"] == "document" && !isGeminiThoughtPart(item) {
+	if !isGeminiThoughtPart(item) && (item["type"] == "document" || item["type"] == "image" && isGeminiSVG(geminiBlobMIME(item))) {
 		collectGeminiBlob(out, item)
 	}
 }

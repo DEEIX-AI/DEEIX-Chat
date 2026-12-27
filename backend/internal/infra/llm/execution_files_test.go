@@ -53,6 +53,23 @@ func TestGeminiExecutionFiles(t *testing.T) {
 	}
 }
 
+func TestGeminiSVGRequiresExecutionAndSkipsBitmapDecoder(t *testing.T) {
+	const part = `{"inlineData":{"displayName":"diagram.svg","mimeType":"image/svg+xml; charset=utf-8","data":"PHN2Zy8+"}}`
+	const ok = `{"codeExecutionResult":{"outcome":"OUTCOME_OK","output":"OK"}},`
+	for _, result := range []string{"", ok} {
+		packet := `{"candidates":[{"content":{"role":"model","parts":[{"text":"example"},` + result + part + `]}}]}`
+		out, err := parseGeminiResponse([]byte(packet))
+		if err != nil || len(out.GeneratedImages) != 0 || (len(out.GeneratedFiles) == 1) != (result == ok) {
+			t.Fatalf("unexpected SVG routing: %v", err)
+		}
+	}
+	const payload = `{"status":"completed","steps":[{"type":"code_execution_result","call_id":"code_1","result":"OK"},{"type":"model_output","content":[{"type":"image","mime_type":"image/svg+xml","data":"PHN2Zy8+"}]}]}`
+	out, err := parseGeminiInteractionOutput([]byte(payload))
+	if err != nil || len(out.GeneratedFiles) != 1 || len(out.GeneratedImages) != 0 {
+		t.Fatalf("unexpected interaction SVG routing: %v", err)
+	}
+}
+
 func TestInteractionExecutionFiles(t *testing.T) {
 	// A replayed input or thought must not become a new assistant attachment.
 	for _, kind := range []string{"user_input", "thought", "model_output"} {
