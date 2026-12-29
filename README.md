@@ -482,9 +482,9 @@ Static configuration environment variables:
 | S3 storage | `STORAGE_S3_ACCESS_KEY_ID` | S3 Access Key ID. |
 | S3 storage | `STORAGE_S3_SECRET_ACCESS_KEY` | S3 Secret Access Key. |
 | S3 storage | `STORAGE_S3_FORCE_PATH_STYLE` | Whether to use path-style access. |
-| GeoIP | `GEOIP_PROVIDER` | `none`, `ipwhois`, `ipinfo`, or `mmdb`. |
+| GeoIP | `GEOIP_PROVIDER` | `none`, `ipwhois`, `ipinfo`, `ip2location`, or `mmdb`. |
 | GeoIP | `GEOIP_BASE_URL` | GeoIP HTTP service URL, default `https://ipwho.is`. |
-| GeoIP | `GEOIP_TOKEN` | GeoIP service token. |
+| GeoIP | `GEOIP_TOKEN` | GeoIP service token. For `ip2location` it is an optional [IP2Location.io](https://www.ip2location.io/) API key, sent as `Authorization: Bearer`. Without a key, lookups are keyless and limited to 1,000 queries per day; a free key allows 50,000 queries per month. The keyless and free tiers require attribution to IP2Location.io. |
 | GeoIP | `GEOIP_TIMEOUT_MS` | GeoIP request timeout. |
 | GeoIP | `GEOIP_DATABASE_URL` | MMDB download URL. |
 | GeoIP | `GEOIP_DATABASE_PATH` | Local MMDB path. |

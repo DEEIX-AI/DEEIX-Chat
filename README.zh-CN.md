@@ -475,9 +475,9 @@ docker compose logs app
 | S3 存储 | `STORAGE_S3_ACCESS_KEY_ID` | S3 Access Key ID。 |
 | S3 存储 | `STORAGE_S3_SECRET_ACCESS_KEY` | S3 Secret Access Key。 |
 | S3 存储 | `STORAGE_S3_FORCE_PATH_STYLE` | 是否使用 path-style 访问。 |
-| GeoIP | `GEOIP_PROVIDER` | `none`、`ipwhois`、`ipinfo` 或 `mmdb`。 |
+| GeoIP | `GEOIP_PROVIDER` | `none`、`ipwhois`、`ipinfo`、`ip2location` 或 `mmdb`。 |
 | GeoIP | `GEOIP_BASE_URL` | GeoIP HTTP 服务地址，默认 `https://ipwho.is`。 |
-| GeoIP | `GEOIP_TOKEN` | GeoIP 服务 Token。 |
+| GeoIP | `GEOIP_TOKEN` | GeoIP 服务 Token。`ip2location` 下为可选的 [IP2Location.io](https://www.ip2location.io/) API Key，以 `Authorization: Bearer` 发送。不配置 Key 时为免 Key 访问，每天限 1,000 次查询；免费 Key 每月 50,000 次查询。免 Key 与免费套餐均需注明来源为 IP2Location.io。 |
 | GeoIP | `GEOIP_TIMEOUT_MS` | GeoIP 请求超时。 |
 | GeoIP | `GEOIP_DATABASE_URL` | MMDB 下载地址。 |
 | GeoIP | `GEOIP_DATABASE_PATH` | MMDB 本地路径。 |
